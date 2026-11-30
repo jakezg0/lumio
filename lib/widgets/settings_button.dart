@@ -8,6 +8,8 @@ import '../state/shop_controller.dart';
 import 'backup_export_sheet.dart';
 import 'catalog_maintenance_sheet.dart';
 import 'feature_usage_sheet.dart';
+import 'kaspi_sync_sheet.dart';
+import 'lakehouse_sheet.dart';
 import 'thermal_printer_dialog.dart';
 
 class SettingsButton extends StatelessWidget {
@@ -589,6 +591,59 @@ class SettingsButton extends StatelessWidget {
                             trailing:
                                 const Icon(Icons.chevron_right, size: 20),
                             onTap: () => _openShopProfileDialog(sheetContext),
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(
+                              Icons.store_mall_directory_outlined,
+                            ),
+                            title: Text(strings.kaspiShopTitle),
+                            subtitle: Text(
+                              strings.kaspiSettingsSubtitle(
+                                controller.kaspiConfig.enabled &&
+                                    controller.kaspiConfig.isConfigured,
+                                controller.kaspiProductsCount,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing:
+                                const Icon(Icons.chevron_right, size: 20),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                useSafeArea: true,
+                                showDragHandle: true,
+                                builder: (_) =>
+                                    KaspiSyncSheet(controller: controller),
+                              );
+                            },
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.storage_rounded),
+                            title: Text(strings.lakehouseTitle),
+                            subtitle: Text(
+                              strings.lakehouseSubtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing:
+                                const Icon(Icons.chevron_right, size: 20),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                useSafeArea: true,
+                                builder: (_) =>
+                                    LakehouseSheet(controller: controller),
+                              );
+                            },
                           ),
                           const Divider(height: 1),
                           ListTile(

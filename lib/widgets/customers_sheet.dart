@@ -133,95 +133,120 @@ class _CustomersSheetState extends State<CustomersSheet> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _searchController,
-                  onChanged: (v) => setState(() => _query = v),
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: strings.searchCustomersHint,
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                    suffixIcon: _query.isNotEmpty
-                        ? IconButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(Icons.clear),
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 38,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
-                            '${strings.allCategory} (${allCustomers.length})',
-                          ),
-                          selected: !_withDebtOnly && _segmentFilter == null,
-                          onSelected: (_) => setState(() {
-                            _withDebtOnly = false;
-                            _segmentFilter = null;
-                          }),
-                        ),
-                      ),
-                      for (final seg in CustomerSegment.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(
-                              '${strings.customerSegmentLabel(seg.name)} (${segmentCounts[seg] ?? 0})',
-                            ),
-                            selected: _segmentFilter == seg,
-                            onSelected: (selected) => setState(
-                              () => _segmentFilter = selected ? seg : null,
-                            ),
-                          ),
-                        ),
-                      FilterChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text('${strings.withDebtFilter} ($debtCount)'),
-                        selected: _withDebtOnly,
-                        onSelected: (selected) =>
-                            setState(() => _withDebtOnly = selected),
-                      ),
-                    ],
-                  ),
-                ),
-                if (filtered.isNotEmpty &&
-                    (_segmentFilter != null || _withDebtOnly)) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '${filtered.length} • ${strings.revenueLabel}: ${formatMoney(filteredRevenue, currency)}',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
-                const SizedBox(height: 8),
                 Expanded(
-                  child: filtered.isEmpty
-                      ? Center(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Text(
-                              allCustomers.isEmpty
-                                  ? strings.noCustomersMsg
-                                  : strings.noCustomersMatchMsg,
-                              textAlign: TextAlign.center,
+                  child: CustomScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              controller: _searchController,
+                              onChanged: (v) => setState(() => _query = v),
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search),
+                                hintText: strings.searchCustomersHint,
+                                isDense: true,
+                                border: const OutlineInputBorder(),
+                                suffixIcon: _query.isNotEmpty
+                                    ? IconButton(
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() => _query = '');
+                                        },
+                                        icon: const Icon(Icons.clear),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 38,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: ChoiceChip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text(
+                                        '${strings.allCategory} (${allCustomers.length})',
+                                      ),
+                                      selected: !_withDebtOnly &&
+                                          _segmentFilter == null,
+                                      onSelected: (_) => setState(() {
+                                        _withDebtOnly = false;
+                                        _segmentFilter = null;
+                                      }),
+                                    ),
+                                  ),
+                                  for (final seg in CustomerSegment.values)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: ChoiceChip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(
+                                          '${strings.customerSegmentLabel(seg.name)} (${segmentCounts[seg] ?? 0})',
+                                        ),
+                                        selected: _segmentFilter == seg,
+                                        onSelected: (selected) => setState(
+                                          () => _segmentFilter =
+                                              selected ? seg : null,
+                                        ),
+                                      ),
+                                    ),
+                                  FilterChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(
+                                      '${strings.withDebtFilter} ($debtCount)',
+                                    ),
+                                    selected: _withDebtOnly,
+                                    onSelected: (selected) => setState(
+                                      () => _withDebtOnly = selected,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (filtered.isNotEmpty &&
+                                (_segmentFilter != null || _withDebtOnly)) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                '${filtered.length} • ${strings.revenueLabel}: ${formatMoney(filteredRevenue, currency)}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                          ],
+                        ),
+                      ),
+                      if (filtered.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Text(
+                                allCustomers.isEmpty
+                                    ? strings.noCustomersMsg
+                                    : strings.noCustomersMatchMsg,
+                                textAlign: TextAlign.center,
+                              ),
                             ),
                           ),
                         )
-                      : ListView.separated(
+                      else
+                        SliverList.separated(
                           itemCount: filtered.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 6),
                           itemBuilder: (context, index) {
@@ -471,6 +496,8 @@ class _CustomersSheetState extends State<CustomersSheet> {
                             );
                           },
                         ),
+                    ],
+                  ),
                 ),
               ],
             ),

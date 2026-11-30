@@ -161,145 +161,155 @@ class _SuppliersSheetState extends State<SuppliersSheet> {
               16,
               16 + MediaQuery.viewInsetsOf(context).bottom,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    const Icon(Icons.storefront_outlined),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        strings.suppliersDirectoryTitle,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: strings.close,
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                if (totalSupplierDebt > 0.009) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.account_balance_wallet_outlined,
-                          size: 18,
-                          color: theme.colorScheme.onErrorContainer,
+            child: CustomScrollView(
+              controller: scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            strings.supplierDebtTotalLabel(
-                              formatMoney(totalSupplierDebt, currency),
+                      ),
+                      Row(
+                        children: [
+                          const Icon(Icons.storefront_outlined),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              strings.suppliersDirectoryTitle,
+                              style: theme.textTheme.titleLarge,
                             ),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onErrorContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          ),
+                          IconButton(
+                            tooltip: strings.close,
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                      if (totalSupplierDebt > 0.009) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 18,
+                                color: theme.colorScheme.onErrorContainer,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  strings.supplierDebtTotalLabel(
+                                    formatMoney(totalSupplierDebt, currency),
+                                  ),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onErrorContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: false,
-                      label: Text(
-                        '${strings.suppliersTabLabel} (${suppliers.length})',
+                      const SizedBox(height: 8),
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: false,
+                            label: Text(
+                              '${strings.suppliersTabLabel} (${suppliers.length})',
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            label: Text(strings.cheapestSupplierTabLabel),
+                          ),
+                        ],
+                        selected: {_showBestPricesTab},
+                        onSelectionChanged: (sel) {
+                          setState(() => _showBestPricesTab = sel.first);
+                        },
                       ),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text(strings.cheapestSupplierTabLabel),
-                    ),
-                  ],
-                  selected: {_showBestPricesTab},
-                  onSelectionChanged: (sel) {
-                    setState(() => _showBestPricesTab = sel.first);
-                  },
-                ),
-                if (!_showBestPricesTab &&
-                    (debtSuppliersCount > 0 || _debtOnly)) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilterChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(
-                        strings.supplierDebtOnlyFilter(debtSuppliersCount),
-                      ),
-                      selected: _debtOnly,
-                      onSelected: (v) => setState(() => _debtOnly = v),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _searchCtrl,
-                  onChanged: (v) => setState(() => _query = v),
-                  decoration: InputDecoration(
-                    hintText: strings.searchSuppliersHint,
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _query.isNotEmpty
-                        ? IconButton(
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(Icons.clear),
-                          )
-                        : null,
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Expanded(
-                  child: !_showBestPricesTab
-                      ? (suppliers.isEmpty
-                          ? Center(
-                              child: Text(
-                                strings.suppliersEmptyMsg,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                      if (!_showBestPricesTab &&
+                          (debtSuppliersCount > 0 || _debtOnly)) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilterChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              strings.supplierDebtOnlyFilter(
+                                debtSuppliersCount,
                               ),
-                            )
-                          : ListView.separated(
-                              controller: scrollController,
-                              itemCount: suppliers.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (context, index) {
+                            ),
+                            selected: _debtOnly,
+                            onSelected: (v) => setState(() => _debtOnly = v),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _searchCtrl,
+                        onChanged: (v) => setState(() => _query = v),
+                        decoration: InputDecoration(
+                          hintText: strings.searchSuppliersHint,
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _query.isNotEmpty
+                              ? IconButton(
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _query = '');
+                                  },
+                                  icon: const Icon(Icons.clear),
+                                )
+                              : null,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ),
+                ),
+                if (!_showBestPricesTab)
+                  (suppliers.isEmpty
+                      ? SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Text(
+                              strings.suppliersEmptyMsg,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        )
+                      : SliverList.separated(
+                          itemCount: suppliers.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
                                 final s = suppliers[index];
                                 final hasDebt = s.totalDebt > 0.009;
                                 final displayName = s.name.isEmpty
@@ -589,22 +599,24 @@ class _SuppliersSheetState extends State<SuppliersSheet> {
                                 );
                               },
                             ))
-                      : (cheapestList.isEmpty
-                          ? Center(
-                              child: Text(
-                                strings.cheapestSupplierEmptyMsg,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                else
+                  (cheapestList.isEmpty
+                      ? SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Text(
+                              strings.cheapestSupplierEmptyMsg,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
-                            )
-                          : ListView.separated(
-                              controller: scrollController,
-                              itemCount: cheapestList.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (context, index) {
+                            ),
+                          ),
+                        )
+                      : SliverList.separated(
+                          itemCount: cheapestList.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
                                 final item = cheapestList[index];
                                 return Card(
                                   margin: EdgeInsets.zero,
@@ -696,7 +708,6 @@ class _SuppliersSheetState extends State<SuppliersSheet> {
                                 );
                               },
                             )),
-                ),
               ],
             ),
           ),

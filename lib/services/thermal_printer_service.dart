@@ -56,11 +56,31 @@ class ThermalPrinterService {
   static bool _loaded = false;
 
   static File _configFile() {
-    final home =
-        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-    final dir = home != null && home.isNotEmpty
-        ? Directory('$home/.small_shop_inventory')
-        : Directory('${Directory.systemTemp.path}/small_shop_inventory');
+    Directory dir;
+    if (Platform.isAndroid) {
+      var pkg = 'com.example.flutter_application_1';
+      try {
+        final raw = File('/proc/self/cmdline').readAsStringSync();
+        final clean = raw.split('\x00').first.split(':').first.trim();
+        if (clean.isNotEmpty) pkg = clean;
+      } catch (_) {}
+      String? appDataRoot;
+      for (final candidate in ['/data/user/0/$pkg', '/data/data/$pkg']) {
+        if (Directory(candidate).existsSync()) {
+          appDataRoot = candidate;
+          break;
+        }
+      }
+      dir = appDataRoot != null
+          ? Directory('$appDataRoot/files/small_shop_inventory')
+          : Directory('${Directory.systemTemp.path}/small_shop_inventory');
+    } else {
+      final home =
+          Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+      dir = home != null && home.isNotEmpty
+          ? Directory('$home/.small_shop_inventory')
+          : Directory('${Directory.systemTemp.path}/small_shop_inventory');
+    }
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
     }
@@ -263,7 +283,7 @@ class ThermalPrinterService {
       line('${strings.sellerLabel}: ${sale.sellerName.trim()}');
     }
     if (sale.customerName.trim().isNotEmpty) {
-      line('${strings.customerLabel}: ${sale.customerName.trim()}');
+      line(strings.customerLabel(sale.customerName.trim()));
     }
     line(sep);
 

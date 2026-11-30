@@ -174,7 +174,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                     return ColoredBox(
                       color: Colors.black87,
                       child: Center(
-                        child: Padding(
+                        child: SingleChildScrollView(
                           padding: const EdgeInsets.all(24),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,

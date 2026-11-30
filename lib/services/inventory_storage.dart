@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show compute;
 import '../models/cash_drawer_movement.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
+import '../models/kaspi_config.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/stock_in.dart';
@@ -118,6 +119,7 @@ class ShopDataSnapshot {
     this.stockInDraft,
     this.stocktakeDraft,
     this.heldSales = const [],
+    this.approvalReserves = const [],
     this.productChanges = const [],
     this.negativeStockReminders = const {},
     this.allowNegativeStock = true,
@@ -141,6 +143,7 @@ class ShopDataSnapshot {
     this.activeSeller = '',
     this.priceTagQueue = const [],
     this.cashDrawerMovements = const [],
+    this.kaspiConfig = const KaspiConfig(),
   });
 
   final List<Product> products;
@@ -165,6 +168,7 @@ class ShopDataSnapshot {
   final StockInDraft? stockInDraft;
   final StocktakeDraft? stocktakeDraft;
   final List<HeldSale> heldSales;
+  final List<ApprovalReserve> approvalReserves;
   final List<ProductChangeEntry> productChanges;
   final Map<String, int> negativeStockReminders;
   final bool allowNegativeStock;
@@ -188,6 +192,7 @@ class ShopDataSnapshot {
   final String activeSeller;
   final List<String> priceTagQueue;
   final List<CashDrawerMovement> cashDrawerMovements;
+  final KaspiConfig kaspiConfig;
 }
 
 abstract class InventoryStorage {
@@ -255,6 +260,7 @@ ShopDataSnapshot _copySnapshotWithProductChanges(
     stockInDraft: s.stockInDraft,
     stocktakeDraft: s.stocktakeDraft,
     heldSales: s.heldSales,
+    approvalReserves: s.approvalReserves,
     productChanges: productChanges,
     negativeStockReminders: s.negativeStockReminders,
     allowNegativeStock: s.allowNegativeStock,
@@ -278,6 +284,7 @@ ShopDataSnapshot _copySnapshotWithProductChanges(
     activeSeller: s.activeSeller,
     priceTagQueue: s.priceTagQueue,
     cashDrawerMovements: s.cashDrawerMovements,
+    kaspiConfig: s.kaspiConfig,
   );
 }
 
@@ -367,46 +374,7 @@ class InMemoryInventoryStorage implements InventoryStorage {
     }
     final removed = before - remaining.length;
     if (removed > 0) {
-      _snapshot = ShopDataSnapshot(
-        products: _snapshot.products,
-        sales: _snapshot.sales,
-        expenses: _snapshot.expenses,
-        customers: _snapshot.customers,
-        stockIns: _snapshot.stockIns,
-        languageCode: _snapshot.languageCode,
-        currencyCode: _snapshot.currencyCode,
-        shopName: _snapshot.shopName,
-        shopAddress: _snapshot.shopAddress,
-        shopPhone: _snapshot.shopPhone,
-        receiptFooter: _snapshot.receiptFooter,
-        ownerPin: _snapshot.ownerPin,
-        useBiometricUnlock: _snapshot.useBiometricUnlock,
-        cashierMode: _snapshot.cashierMode,
-        catalogSeeded: _snapshot.catalogSeeded,
-        googleSheetsUrl: _snapshot.googleSheetsUrl,
-        googleSheetsSecret: _snapshot.googleSheetsSecret,
-        customCategories: _snapshot.customCategories,
-        hiddenCustomerSuggestions: _snapshot.hiddenCustomerSuggestions,
-        stockInDraft: _snapshot.stockInDraft,
-        stocktakeDraft: _snapshot.stocktakeDraft,
-        heldSales: _snapshot.heldSales,
-        productChanges: remaining,
-        negativeStockReminders: _snapshot.negativeStockReminders,
-        allowNegativeStock: _snapshot.allowNegativeStock,
-        allowCashierDiscounts: _snapshot.allowCashierDiscounts,
-        autoBackupEnabled: _snapshot.autoBackupEnabled,
-        lastAutoBackupAt: _snapshot.lastAutoBackupAt,
-        lastExternalBackupAt: _snapshot.lastExternalBackupAt,
-        lastExternalBackupReminderAt: _snapshot.lastExternalBackupReminderAt,
-        lastCloudBackupProductsCount: _snapshot.lastCloudBackupProductsCount,
-        lastCloudBackupSalesCount: _snapshot.lastCloudBackupSalesCount,
-        pendingSync: _snapshot.pendingSync,
-        cloudBackupHashes: _snapshot.cloudBackupHashes,
-        sheetCatalogBaseline: _snapshot.sheetCatalogBaseline,
-        inventorySnapshots: _snapshot.inventorySnapshots,
-        featureUsage: _snapshot.featureUsage,
-        trashRetentionDays: _snapshot.trashRetentionDays,
-      );
+      _snapshot = _copySnapshotWithProductChanges(_snapshot, remaining);
     }
     return removed;
   }
@@ -577,48 +545,7 @@ class JsonFileInventoryStorage implements InventoryStorage {
       _archivedProductChanges = remaining
           .where((e) => e.createdAt.isBefore(cutoff))
           .toList();
-      await save(
-        ShopDataSnapshot(
-          products: snapshot.products,
-          sales: snapshot.sales,
-          expenses: snapshot.expenses,
-          customers: snapshot.customers,
-          stockIns: snapshot.stockIns,
-          languageCode: snapshot.languageCode,
-          currencyCode: snapshot.currencyCode,
-          shopName: snapshot.shopName,
-          shopAddress: snapshot.shopAddress,
-          shopPhone: snapshot.shopPhone,
-          receiptFooter: snapshot.receiptFooter,
-          ownerPin: snapshot.ownerPin,
-          useBiometricUnlock: snapshot.useBiometricUnlock,
-          cashierMode: snapshot.cashierMode,
-          catalogSeeded: snapshot.catalogSeeded,
-          googleSheetsUrl: snapshot.googleSheetsUrl,
-          googleSheetsSecret: snapshot.googleSheetsSecret,
-          customCategories: snapshot.customCategories,
-          hiddenCustomerSuggestions: snapshot.hiddenCustomerSuggestions,
-          stockInDraft: snapshot.stockInDraft,
-          stocktakeDraft: snapshot.stocktakeDraft,
-          heldSales: snapshot.heldSales,
-          productChanges: remaining,
-          negativeStockReminders: snapshot.negativeStockReminders,
-          allowNegativeStock: snapshot.allowNegativeStock,
-          allowCashierDiscounts: snapshot.allowCashierDiscounts,
-          autoBackupEnabled: snapshot.autoBackupEnabled,
-          lastAutoBackupAt: snapshot.lastAutoBackupAt,
-          lastExternalBackupAt: snapshot.lastExternalBackupAt,
-          lastExternalBackupReminderAt: snapshot.lastExternalBackupReminderAt,
-          lastCloudBackupProductsCount: snapshot.lastCloudBackupProductsCount,
-          lastCloudBackupSalesCount: snapshot.lastCloudBackupSalesCount,
-          pendingSync: snapshot.pendingSync,
-          cloudBackupHashes: snapshot.cloudBackupHashes,
-          sheetCatalogBaseline: snapshot.sheetCatalogBaseline,
-          inventorySnapshots: snapshot.inventorySnapshots,
-          featureUsage: snapshot.featureUsage,
-          trashRetentionDays: snapshot.trashRetentionDays,
-        ),
-      );
+      await save(_copySnapshotWithProductChanges(snapshot, remaining));
     }
     return removed;
   }
@@ -706,6 +633,8 @@ ShopDataSnapshot _decodeSnapshotFromRawJson(String raw) {
   final rawHiddenCustomers =
       decoded['hiddenCustomerSuggestions'] as List<dynamic>? ?? const [];
   final rawHeldSales = decoded['heldSales'] as List<dynamic>? ?? const [];
+  final rawApprovalReserves =
+      decoded['approvalReserves'] as List<dynamic>? ?? const [];
   final hasAnyData = rawProducts.isNotEmpty ||
       rawSales.isNotEmpty ||
       rawExpenses.isNotEmpty ||
@@ -753,6 +682,10 @@ ShopDataSnapshot _decodeSnapshotFromRawJson(String raw) {
         : null,
     heldSales: rawHeldSales
         .map((item) => HeldSale.fromJson(item as Map<String, dynamic>))
+        .toList(),
+    approvalReserves: rawApprovalReserves
+        .whereType<Map<String, dynamic>>()
+        .map(ApprovalReserve.fromJson)
         .toList(),
     productChanges: (decoded['productChanges'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
@@ -807,6 +740,9 @@ ShopDataSnapshot _decodeSnapshotFromRawJson(String raw) {
         .whereType<Map<String, dynamic>>()
         .map(CashDrawerMovement.fromJson)
         .toList(),
+    kaspiConfig: decoded['kaspiConfig'] is Map<String, dynamic>
+        ? KaspiConfig.fromJson(decoded['kaspiConfig'] as Map<String, dynamic>)
+        : const KaspiConfig(),
   );
 }
 
@@ -867,6 +803,9 @@ String _encodeSnapshotToJson(ShopDataSnapshot snapshot) {
       'stocktakeDraft': snapshot.stocktakeDraft!.toJson(),
     if (snapshot.heldSales.isNotEmpty)
       'heldSales': snapshot.heldSales.map((h) => h.toJson()).toList(),
+    if (snapshot.approvalReserves.isNotEmpty)
+      'approvalReserves':
+          snapshot.approvalReserves.map((r) => r.toJson()).toList(),
     if (snapshot.productChanges.isNotEmpty)
       'productChanges':
           snapshot.productChanges.map((c) => c.toJson()).toList(),
@@ -913,6 +852,8 @@ String _encodeSnapshotToJson(ShopDataSnapshot snapshot) {
     if (snapshot.cashDrawerMovements.isNotEmpty)
       'cashDrawerMovements':
           snapshot.cashDrawerMovements.map((e) => e.toJson()).toList(),
+    if (snapshot.kaspiConfig.isConfigured || snapshot.kaspiConfig.enabled)
+      'kaspiConfig': snapshot.kaspiConfig.toJson(),
   });
 }
 

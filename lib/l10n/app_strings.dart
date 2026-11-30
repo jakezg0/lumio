@@ -305,6 +305,8 @@ class AppStrings {
         return _pick('Cash', 'Наличные', 'Қолма-қол');
       case 'kaspiQr':
         return 'Kaspi QR';
+      case 'kaspiShop':
+        return _pick('Kaspi Shop', 'Kaspi Магазин', 'Kaspi Дүкен');
       case 'card':
         return _pick('Card', 'Карта', 'Карта');
       case 'transfer':
@@ -442,6 +444,8 @@ class AppStrings {
         return _pick('Delivery', 'Доставка', 'Жеткізу');
       case 'utilities':
         return _pick('Utilities', 'Коммунальные', 'Коммуналдық');
+      case 'owner_withdrawal':
+        return _pick('Owner Withdrawal', 'Изъятие владельцем', 'Иесінің алуы');
       default:
         return _pick('Other', 'Прочее', 'Басқа');
     }
@@ -1161,6 +1165,8 @@ class AppStrings {
         return _pick('Trash', 'Корзина', 'Себет');
       case 'restore':
         return _pick('Restore', 'Восстановление', 'Қалпына келтіру');
+      case 'reprice':
+        return _pick('Currency Reprice', 'Переоценка по курсу', 'Бағам бойынша қайта бағалау');
       case 'revert':
         return _pick('Revert', 'Откат', 'Қайтару');
       default:
@@ -3678,4 +3684,510 @@ class AppStrings {
       'Қоймада ${_q(stock)} дана ($date дейін, $days күн қалды). Бірінші сатыңыз немесе арзандатыңыз.',
     );
   }
+  String get purchaseCurrencyLabel => _pick(
+        'Purchase currency (optional)',
+        'Валюта закупа (необяз.)',
+        'Сатып алу валютасы (міндетті емес)',
+      );
+  String get currencyRepriceBtn => _pick(
+        'Currency Reprice',
+        'Переоценка по курсу',
+        'Бағам бойынша қайта бағалау',
+      );
+  String get currencyRepriceTitle => _pick(
+        'Reprice by Exchange Rate',
+        'Пересчёт цен по курсу валют',
+        'Валюта бағамы бойынша бағаны қайта есептеу',
+      );
+  String get repriceLinkedOnlyOption => _pick(
+        'Linked to currency',
+        'Привязанные к валюте',
+        'Валютаға байланғандар',
+      );
+  String get repriceByCategoryOption => _pick(
+        'By category / all',
+        'По категории / все',
+        'Санат бойынша / барлығы',
+      );
+  String get oldExchangeRateLabel => _pick(
+        'Old rate',
+        'Было (курс)',
+        'Бұрынғы бағам',
+      );
+  String get newExchangeRateLabel => _pick(
+        'New rate',
+        'Новый курс',
+        'Жаңа бағам',
+      );
+  String get roundingStepLabel => _pick(
+        'Round prices',
+        'Округление цен',
+        'Бағаны дөңгелектеу',
+      );
+  String get noRoundingOption => _pick(
+        'Exact',
+        'Без округления',
+        'Дөңгелектеусіз',
+      );
+  String get updateCostAndRateLabel => _pick(
+        'Also update cost price & rate',
+        'Обновить также закуп и курс в карточке',
+        'Өзіндік құн мен бағамды да жаңарту',
+      );
+  String get noLinkedCurrencyGoodsMsg => _pick(
+        'No products linked to this currency yet. Switch to "By category / all" or set purchase currency in product / stock-in.',
+        'Нет товаров с привязкой к этой валюте. Переключитесь на «По категории / все» или укажите курс при приходе / в товаре.',
+        'Бұл валютаға байланған тауар жоқ. «Санат бойынша / барлығы» режиміне ауысыңыз немесе кірісте/тауарда көрсетіңіз.',
+      );
+  String applyRepriceBtn(int count) => _pick(
+        'Apply to $count item(s)',
+        'Применить к $count поз.',
+        '$count тауарға қолдану',
+      );
+  String repriceAppliedMsg(int count) => _pick(
+        'Updated prices for $count item(s) and added to price tag queue',
+        'Цены обновлены ($count поз.) и добавлены в очередь ценников',
+        '$count тауардың бағасы жаңартылды және баға белгісі кезегіне қосылды',
+      );
+  String marginDropAtNewRateLabel(String pct) => _pick(
+        'Margin at new rate: $pct%',
+        'Маржа по новому курсу: $pct%',
+        'Жаңа бағамдағы маржа: $pct%',
+      );
+  String get reserveForApprovalBtn => _pick(
+        'On approval / reserve',
+        'На проверку / в резерв',
+        'Тексеруге / резервке',
+      );
+  String get approvalReservesTitle => _pick(
+        'On Approval / Reserve',
+        'На проверке / в резерве',
+        'Тексеруде / резервте',
+      );
+  String get reserveCustomerNameRequired => _pick(
+        'Client / Master Name *',
+        'Имя клиента / мастера *',
+        'Клиент / шебер аты *',
+      );
+  String get reserveCustomerPhoneLabel => _pick(
+        'Phone (for reminder)',
+        'Телефон (для напоминания)',
+        'Телефоны (еске салу үшін)',
+      );
+  String get reserveReturnByLabel => _pick(
+        'Return by',
+        'Когда вернёт',
+        'Қайтару уақыты',
+      );
+  String get reserveTodayEvening18 => _pick(
+        'Today 18:00',
+        'Сегодня 18:00',
+        'Бүгін 18:00',
+      );
+  String get reserveTodayEvening20 => _pick(
+        'Today 20:00',
+        'Сегодня 20:00',
+        'Бүгін 20:00',
+      );
+  String get reserveTomorrowNoon => _pick(
+        'Tomorrow 12:00',
+        'Завтра 12:00',
+        'Ертең 12:00',
+      );
+  String get reserveCustomTimeBtn => _pick(
+        'Other time',
+        'Другое время',
+        'Басқа уақыт',
+      );
+  String get reserveNoteHint => _pick(
+        'Note (optional)',
+        'Комментарий (необяз.)',
+        'Түсініктеме (міндетті емес)',
+      );
+  String get reserveSavedMsg => _pick(
+        'Items reserved for approval (stock deducted)',
+        'Товар выдан на проверку (остаток зарезервирован)',
+        'Тауар тексеруге берілді (қалдық резервтелді)',
+      );
+  String approvalReserveBanner(int total, int dueCount) => dueCount > 0
+      ? _pick(
+          'On approval: $total (due / overdue: $dueCount)',
+          'На проверке: $total (к возврату сегодня: $dueCount)',
+          'Тексеруде: $total (бүгін қайтару: $dueCount)',
+        )
+      : _pick(
+          'On approval: $total',
+          'На проверке: $total',
+          'Тексеруде: $total',
+        );
+  String get reserveReturnAllBtn => _pick(
+        'Returned all',
+        'Вернул всё',
+        'Барлығын қайтарды',
+      );
+  String get reserveSettleBtn => _pick(
+        'Buy / Checkout',
+        'Выкупил (в чек)',
+        'Сатып алды (чекке)',
+      );
+  String get reserveReturnedAllMsg => _pick(
+        'Reserve closed, stock restored',
+        'Резерв закрыт, товар возвращён на склад',
+        'Резерв жабылды, тауар қоймаға қайтарылды',
+      );
+  String get reserveSettleDialogTitle => _pick(
+        'Which items is the client keeping?',
+        'Что клиент оставляет себе?',
+        'Клиент нені алып қалды?',
+      );
+  String get reserveKeptQtyLabel => _pick(
+        'Keeping',
+        'Покупает',
+        'Сатып алады',
+      );
+  String get reserveLoadedToCartMsg => _pick(
+        'Kept items added to cart, rest returned to stock',
+        'Выбранное в корзине для чека, остальное возвращено на склад',
+        'Таңдалғаны себетте, қалғаны қоймаға қайтарылды',
+      );
+  String reserveReminderMessage({
+    required String customerName,
+    required String returnTime,
+    required String itemsList,
+    String shopName = '',
+  }) {
+    final shopRu = shopName.trim().isNotEmpty ? ' («${shopName.trim()}»)' : '';
+    final shopEn = shopName.trim().isNotEmpty ? ' (${shopName.trim()})' : '';
+    final shopKk = shopName.trim().isNotEmpty ? ' («${shopName.trim()}»)' : '';
+    return _pick(
+      'Hello, $customerName! Reminder$shopEn: you took items on approval (expected back by $returnTime):\n$itemsList\nLet us know what you decided to keep or when you will return the rest. Thanks!',
+      'Здравствуйте, $customerName! Напоминаем$shopRu: вы брали товар на проверку (возврат до $returnTime):\n$itemsList\nПодскажите, пожалуйста, что подошло и когда занесёте остальное?',
+      'Сәлеметсіз бе, $customerName! Еске саламыз$shopKk: сіз тексеруге тауар алған едіңіз (қайтару: $returnTime):\n$itemsList\nҚайсысы сәйкес келді және қалғанын қашан әкелесіз?',
+    );
+  }
+  String get ownerWithdrawalsSummaryLabel => _pick(
+        'Owner withdrawals (excluded from profit)',
+        'Изъятие владельцем (не влияет на прибыль)',
+        'Иесінің алуы (пайдаға әсер етпейді)',
+      );
+  String get tplOwnerLunch => _pick(
+        'Lunch',
+        'Обед',
+        'Түскі ас',
+      );
+  String get tplOwnerFuel => _pick(
+        'Fuel',
+        'Бензин',
+        'Бензин',
+      );
+  String get tplOwnerPersonal => _pick(
+        'Personal needs',
+        'Личные нужды',
+        'Жеке қажеттіліктер',
+      );
+
+  // Kaspi Shop integration
+  String get kaspiShopTitle => _pick(
+        'Kaspi Shop',
+        'Kaspi Магазин',
+        'Kaspi Дүкен',
+      );
+  String kaspiSettingsSubtitle(bool connected, int count) => connected
+      ? _pick(
+          'Connected • $count items in XML',
+          'Подключено • $count товаров в XML',
+          'Қосылған • XML-де $count тауар',
+        )
+      : _pick(
+          'XML price list & Orders API v2',
+          'XML-прайс и синхронизация заказов',
+          'XML-прайс және тапсырыстарды синхрондау',
+        );
+  String get kaspiEnabledSwitch => _pick(
+        'Enable Kaspi Shop integration',
+        'Включить интеграцию с Kaspi Магазином',
+        'Kaspi Дүкен интеграциясын қосу',
+      );
+  String get kaspiMerchantIdLabel => _pick(
+        'Merchant ID',
+        'ID продавца (Merchant ID)',
+        'Сатушы ID (Merchant ID)',
+      );
+  String get kaspiCompanyLabel => _pick(
+        'Company name (for XML)',
+        'Название компании (для XML)',
+        'Компания атауы (XML үшін)',
+      );
+  String get kaspiStoreIdLabel => _pick(
+        'Store / Point ID (e.g. PP1)',
+        'ID склада / точки (напр. PP1)',
+        'Қойма / нүкте ID (мыс. PP1)',
+      );
+  String get kaspiApiTokenLabel => _pick(
+        'Kaspi API Token (X-Auth-Token)',
+        'API-токен Kaspi (X-Auth-Token)',
+        'Kaspi API токені (X-Auth-Token)',
+      );
+  String get kaspiXmlPushUrlLabel => _pick(
+        'XML publish URL (Cloudflare Worker)',
+        'URL публикации XML (Cloudflare Worker)',
+        'XML жариялау URL (Cloudflare Worker)',
+      );
+  String get kaspiXmlSecretLabel => _pick(
+        'XML feed secret (X-Feed-Secret)',
+        'Секрет XML-фида (X-Feed-Secret)',
+        'XML-фид құпия кілті (X-Feed-Secret)',
+      );
+  String get kaspiDefaultMarkupLabel => _pick(
+        'Default Kaspi markup (%)',
+        'Наценка для Kaspi (%)',
+        'Kaspi үстемесі (%)',
+      );
+  String get kaspiStockReserveLabel => _pick(
+        'Offline stock reserve (pcs)',
+        'Резерв для магазина (шт.)',
+        'Дүкенге резерв (дана)',
+      );
+  String get kaspiAutoPushXmlLabel => _pick(
+        'Auto-update XML on stock/price changes',
+        'Автообновление XML при изменении остатков',
+        'Қалдық өзгергенде XML автожаңарту',
+      );
+  String get kaspiAutoPullOrdersLabel => _pick(
+        'Auto-fetch Kaspi orders on app open',
+        'Автозагрузка заказов Kaspi при входе',
+        'Кіргенде Kaspi тапсырыстарын жүктеу',
+      );
+  String get kaspiSyncOrdersBtn => _pick(
+        'Sync Orders',
+        'Загрузить заказы',
+        'Тапсырыстарды жүктеу',
+      );
+  String get kaspiPushXmlBtn => _pick(
+        'Publish XML',
+        'Отправить XML',
+        'XML жіберу',
+      );
+  String get kaspiShareXmlBtn => _pick(
+        'Share / Save XML',
+        'Экспорт XML-файла',
+        'XML файлын экспорттау',
+      );
+  String get kaspiCopyWorkerBtn => _pick(
+        'Copy Cloudflare Worker code',
+        'Скопировать код Cloudflare Worker',
+        'Cloudflare Worker кодын көшіру',
+      );
+  String get kaspiWorkerCopiedMsg => _pick(
+        'Worker code copied! Deploy it on Cloudflare Workers with KV binding KASPI_KV.',
+        'Код Worker скопирован! Разверните его в Cloudflare Workers и привяжите KV «KASPI_KV».',
+        'Worker коды көшірілді! Cloudflare Workers-ке орнатып, «KASPI_KV» KV байланыстырыңыз.',
+      );
+  String get kaspiEnableAllValidBtn => _pick(
+        'Enable all items with valid SKU',
+        'Включить все товары с валидным SKU',
+        'Жарамды SKU бар барлық тауарды қосу',
+      );
+  String kaspiEnabledCountMsg(int count) => _pick(
+        'Enabled for Kaspi: $count item(s)',
+        'Включено для Kaspi: $count товар(ов)',
+        'Kaspi үшін қосылды: $count тауар',
+      );
+  String kaspiXmlPushedMsg(int count) => _pick(
+        'XML published ($count offers)',
+        'XML опубликован ($count предложений)',
+        'XML жарияланды ($count ұсыныс)',
+      );
+  String kaspiOrdersSyncedMsg(int imported, int cancelled, int unmatched) => _pick(
+        'Imported: $imported, cancelled: $cancelled${unmatched > 0 ? ', unmatched SKUs: $unmatched' : ''}',
+        'Новых заказов: $imported, отмен: $cancelled${unmatched > 0 ? ', не найдено SKU: $unmatched' : ''}',
+        'Жаңа тапсырыс: $imported, бас тарту: $cancelled${unmatched > 0 ? ', табылмаған SKU: $unmatched' : ''}',
+      );
+  String get kaspiAcceptOrderBtn => _pick(
+        'Accept',
+        'Принять',
+        'Қабылдау',
+      );
+  String get kaspiOrderAcceptedMsg => _pick(
+        'Order accepted in Kaspi',
+        'Заказ принят в Kaspi',
+        'Тапсырыс Kaspi-де қабылданды',
+      );
+  String get kaspiRecentOrdersTitle => _pick(
+        'Recent Kaspi Orders',
+        'Последние заказы Kaspi',
+        'Соңғы Kaspi тапсырыстары',
+      );
+  String get kaspiNoOrdersYet => _pick(
+        'No Kaspi orders synced yet.',
+        'Заказы Kaspi ещё не загружены.',
+        'Kaspi тапсырыстары әлі жүктелмеді.',
+      );
+  String get kaspiProductEnableLabel => _pick(
+        'List on Kaspi Shop (XML)',
+        'Выгружать в Kaspi Магазин (XML)',
+        'Kaspi Дүкенге шығару (XML)',
+      );
+  String get kaspiProductSkuLabel => _pick(
+        'Kaspi SKU (if different from barcode)',
+        'Артикул Kaspi (если отличается от SKU)',
+        'Kaspi артикулы (SKU-дан өзгеше болса)',
+      );
+  String get kaspiProductPriceLabel => _pick(
+        'Kaspi Price (optional)',
+        'Цена для Kaspi (необяз.)',
+        'Kaspi бағасы (міндетті емес)',
+      );
+  String get kaspiProductBrandLabel => _pick(
+        'Brand (for Kaspi XML)',
+        'Бренд (для Kaspi XML)',
+        'Бренд (Kaspi XML үшін)',
+      );
+  String get kaspiProductPreOrderLabel => _pick(
+        'Pre-order days (0-30)',
+        'Предзаказ, дн. (0-30)',
+        'Алдын ала тапсырыс, күн (0-30)',
+      );
+  String get kaspiModeWorkerLabel => _pick(
+        '24/7 Server (Worker)',
+        '24/7 Сервер (Worker)',
+        '24/7 Сервер (Worker)',
+      );
+  String get kaspiModeDirectLabel => _pick(
+        'Direct API',
+        'Прямой API',
+        'Тікелей API',
+      );
+  String get kaspiWorkerBaseUrlLabel => _pick(
+        'Cloudflare Worker URL',
+        'URL сервера (Cloudflare Worker)',
+        'Cloudflare Worker URL',
+      );
+  String get kaspiPublicXmlUrlLabel => _pick(
+        'XML link for Kaspi Merchant Cabinet',
+        'Ссылка XML для Кабинета Kaspi',
+        'Kaspi кабинетіне арналған XML сілтеме',
+      );
+  String get kaspiCheckServerBtn => _pick(
+        'Check 24/7 Server',
+        'Проверить сервер',
+        'Серверді тексеру',
+      );
+  String get kaspiTokenOnServerHint => _pick(
+        'KASPI_API_TOKEN is stored securely in Cloudflare Worker Secrets (not on this phone). Cron polls Kaspi every 5 min.',
+        'KASPI_API_TOKEN хранится на сервере Cloudflare (безопасно, не на телефоне). Cron опрашивает Kaspi каждые 5 мин 24/7.',
+        'KASPI_API_TOKEN Cloudflare серверінде қауіпсіз сақталады (телефонда емес). Cron әр 5 мин сайын Kaspi-ді тексереді.',
+      );
+  String get kaspiCommissionPercentLabel => _pick(
+        'Kaspi commission (%) -> expense',
+        'Комиссия Kaspi (%) в расходы',
+        'Kaspi комиссиясы (%) шығынға',
+      );
+  String kaspiCommissionExpenseTitle(String orderCode, String pct) => _pick(
+        'Kaspi commission #$orderCode ($pct%)',
+        'Комиссия Kaspi #$orderCode ($pct%)',
+        'Kaspi комиссиясы #$orderCode ($pct%)',
+      );
+
+  // Lakehouse
+  String get lakehouseTitle => _pick(
+        'SQL Lakehouse',
+        'SQL Lakehouse',
+        'SQL Lakehouse',
+      );
+  String get lakehouseSubtitle => _pick(
+        'Raw gzip files + instant SQL analytics without re-typing tables',
+        'Сырые файлы + быстрый SQL-анализ без ручного перебивания таблиц',
+        'Шикі файлдар + кестелерді қайта термей жылдам SQL талдау',
+      );
+  String get lakeTabGold => _pick('Gold SQL', 'Витрины SQL', 'Gold SQL');
+  String get lakeTabBronze => _pick('Bronze Files', 'Сырые файлы', 'Шикі файлдар');
+  String get lakeTabSchema => _pick('Schema', 'Схема', 'Схема');
+  String get lakeSyncBtn => _pick('Sync Lakehouse', 'Обновить Lakehouse', 'Lakehouse жаңарту');
+  String get lakeRunSqlBtn => _pick('Run SQL', 'Выполнить SQL', 'SQL орындау');
+  String get lakeSqlHint => _pick(
+        'Read-only SQL (SELECT ... FROM gold_monthly_pnl)',
+        'SQL только чтение (SELECT ... FROM gold_monthly_pnl)',
+        'Тек оқу SQL (SELECT ... FROM gold_monthly_pnl)',
+      );
+  String get lakeIngestRawBtn => _pick(
+        'Attach raw CSV / TSV / JSON',
+        'Подключить сырой CSV / TSV / JSON',
+        'Шикі CSV / TSV / JSON қосу',
+      );
+  String get lakeIngestDialogTitle => _pick(
+        'Attach raw file to Lakehouse',
+        'Подключить сырой файл в Lakehouse',
+        'Lakehouse-қа шикі файл қосу',
+      );
+  String get lakeTableNameLabel => _pick(
+        'SQL table name (auto ext_...)',
+        'Имя SQL-таблицы (авто ext_...)',
+        'SQL кесте атауы (авто ext_...)',
+      );
+  String get lakeRawPasteHint => _pick(
+        'Paste CSV, TSV, JSON, or NDJSON (Kaspi report, supplier price list, archive...)',
+        'Вставьте CSV, TSV, JSON или NDJSON (отчёт Kaspi, прайс поставщика, архив...)',
+        'CSV, TSV, JSON немесе NDJSON қойыңыз (Kaspi есебі, жеткізуші прайсы, мұрағат...)',
+      );
+  String lakeIngestedMsg(String table, int rows) => _pick(
+        'Table "$table" ready ($rows rows) — queryable via SQL now!',
+        'Таблица «$table» готова ($rows строк) — можно сразу делать SQL-запросы!',
+        '«$table» кестесі дайын ($rows жол) — SQL арқылы талдауға болады!',
+      );
+  String lakeQueryMeta(int rows, int elapsedMs, String engine) => _pick(
+        '$rows rows • ${elapsedMs}ms • $engine',
+        '$rows строк • $elapsedMs мс • $engine',
+        '$rows жол • $elapsedMs мс • $engine',
+      );
+  String get lakeNoRowsMsg => _pick(
+        'Query returned 0 rows',
+        'Запрос вернул 0 строк',
+        'Сұрау 0 жол қайтарды',
+      );
+  String get lakePresetMonthlyPnl => _pick(
+        'Monthly P&L',
+        'P&L по месяцам',
+        'Айлық P&L',
+      );
+  String get lakePresetDailyPnl => _pick(
+        'Daily P&L',
+        'P&L по дням',
+        'Күндік P&L',
+      );
+  String get lakePresetChannelEcon => _pick(
+        'Channels & Kaspi',
+        'Каналы и Kaspi',
+        'Арналар және Kaspi',
+      );
+  String get lakePresetProductAbc => _pick(
+        'ABC Products',
+        'ABC товаров',
+        'Тауарлар ABC',
+      );
+  String get lakePresetCategories => _pick(
+        'Categories',
+        'Категории',
+        'Санаттар',
+      );
+  String get lakePresetSuppliers => _pick(
+        'Suppliers',
+        'Поставщики',
+        'Жеткізушілер',
+      );
+  String get lakePresetCustomerLtv => _pick(
+        'Customer LTV',
+        'LTV клиентов',
+        'Клиенттер LTV',
+      );
+  String get lakePresetSellerKpi => _pick(
+        'Sellers KPI',
+        'Продавцы',
+        'Сатушылар',
+      );
+  String get lakePresetRawCatalog => _pick(
+        'Bronze Files Catalog',
+        'Каталог сырых файлов',
+        'Шикі файлдар каталогы',
+      );
 }

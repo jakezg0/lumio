@@ -248,12 +248,17 @@ class _SalesScreenState extends State<SalesScreen> {
               SettingsButton(controller: widget.controller),
             ],
           ),
-          body: Column(
-            children: [
-              if (!isCashier)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: SegmentedButton<SalesDateFilter>(
+          body: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isCashier)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: SegmentedButton<SalesDateFilter>(
                     showSelectedIcon: false,
                     segments: [
                       for (final option in SalesDateFilter.values)
@@ -476,10 +481,15 @@ class _SalesScreenState extends State<SalesScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              strings.cashRegisterTitle,
-                              style: Theme.of(context).textTheme.labelSmall,
+                            Expanded(
+                              child: Text(
+                                strings.cashRegisterTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             TextButton.icon(
                               style: TextButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
@@ -580,32 +590,41 @@ class _SalesScreenState extends State<SalesScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Expanded(
-                child: sales.isEmpty
-                    ? Center(
-                        child: Text(
-                          strings.noSalesForFilter(
-                            _filterLabel(strings, _filter),
-                          ),
+                  ],
+                ),
+              ),
+              if (sales.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        strings.noSalesForFilter(
+                          _filterLabel(strings, _filter),
                         ),
-                      )
-                    : () {
-                        final displayedSales = sales.length > _visibleLimit
-                            ? sales.sublist(0, _visibleLimit)
-                            : sales;
-                        final remainingCount =
-                            sales.length - displayedSales.length;
-                        return ListView.separated(
-                          padding: EdgeInsets.fromLTRB(
-                            16,
-                            4,
-                            16,
-                            16 + MediaQuery.viewInsetsOf(context).bottom,
-                          ),
-                          itemCount: displayedSales.length +
-                              (remainingCount > 0 ? 1 : 0),
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
+                      ),
+                    ),
+                  ),
+                )
+              else
+                () {
+                  final displayedSales = sales.length > _visibleLimit
+                      ? sales.sublist(0, _visibleLimit)
+                      : sales;
+                  final remainingCount = sales.length - displayedSales.length;
+                  return SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      4,
+                      16,
+                      16 + MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    sliver: SliverList.separated(
+                      itemCount:
+                          displayedSales.length + (remainingCount > 0 ? 1 : 0),
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
                             if (index >= displayedSales.length) {
                               return OutlinedButton.icon(
                                 onPressed: () => setState(
@@ -711,9 +730,9 @@ class _SalesScreenState extends State<SalesScreen> {
                             ),
                           );
                           },
-                        );
-                      }(),
-              ),
+                        ),
+                  );
+                }(),
             ],
           ),
         );
@@ -834,16 +853,18 @@ class _SaleDetailSheet extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(strings.ownerPinRequiredTitle),
-        content: TextField(
-          controller: pinCtrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          obscureText: true,
-          decoration: InputDecoration(
-            labelText: strings.enterPinHint,
-            border: const OutlineInputBorder(),
+        content: SingleChildScrollView(
+          child: TextField(
+            controller: pinCtrl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: strings.enterPinHint,
+              border: const OutlineInputBorder(),
+            ),
+            onSubmitted: (v) => Navigator.of(ctx).pop(v),
           ),
-          onSubmitted: (v) => Navigator.of(ctx).pop(v),
         ),
         actions: [
           TextButton(

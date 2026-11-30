@@ -6,6 +6,22 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Lumio needs camera access to scan product barcodes and SKUs.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Lumio needs photo library access to attach product images.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lumio needs microphone access for voice product search.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Lumio needs speech recognition to search products by voice.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Lumio uses Face ID to unlock owner mode.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Lumio uses Bluetooth to connect to thermal receipt and label printers.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Lumio uses Bluetooth to connect to thermal receipt and label printers.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>whatsapp</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

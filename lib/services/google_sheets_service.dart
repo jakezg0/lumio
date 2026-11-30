@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../l10n/app_strings.dart';
+import '../models/cash_drawer_movement.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
+import '../models/kaspi_config.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/stock_in.dart';
@@ -513,7 +515,7 @@ function doPost(e) {
 
   static Set<String> extractBarcodes(Product p) {
     final codes = <String>{};
-    for (final raw in [p.sku, p.packBarcode, p.boxBarcode]) {
+    for (final raw in [p.sku, p.packBarcode, p.boxBarcode, ...p.extraBarcodes]) {
       final clean = InputNormalizer.normalizeBarcode(raw).toLowerCase();
       if (clean.isNotEmpty) {
         codes.add(clean);
@@ -561,7 +563,7 @@ function doPost(e) {
     final byBarcode = <String, List<Product>>{};
     final barcodeDisplay = <String, String>{};
     for (final p in items) {
-      for (final raw in [p.sku, p.packBarcode, p.boxBarcode]) {
+      for (final raw in [p.sku, p.packBarcode, p.boxBarcode, ...p.extraBarcodes]) {
         final trimmed = raw.trim();
         final lower = trimmed.toLowerCase();
         if (lower.isEmpty) continue;
@@ -846,6 +848,8 @@ function doPost(e) {
       'stockInDraft': snapshot.stockInDraft?.toJson(),
       'stocktakeDraft': snapshot.stocktakeDraft?.toJson(),
       'heldSales': snapshot.heldSales.map((h) => h.toJson()).toList(),
+      'approvalReserves':
+          snapshot.approvalReserves.map((r) => r.toJson()).toList(),
       'negativeStockReminders': snapshot.negativeStockReminders,
       'allowNegativeStock': snapshot.allowNegativeStock,
       'allowCashierDiscounts': snapshot.allowCashierDiscounts,
@@ -865,6 +869,24 @@ function doPost(e) {
         ),
       if (snapshot.trashRetentionDays != 30)
         'trashRetentionDays': snapshot.trashRetentionDays,
+      if (snapshot.inventorySelectedCategory.isNotEmpty)
+        'inventorySelectedCategory': snapshot.inventorySelectedCategory,
+      if (snapshot.inventorySort != 'newest' &&
+          snapshot.inventorySort.isNotEmpty)
+        'inventorySort': snapshot.inventorySort,
+      if (snapshot.posSelectedCategory.isNotEmpty)
+        'posSelectedCategory': snapshot.posSelectedCategory,
+      if (snapshot.sellers.isNotEmpty) 'sellers': snapshot.sellers,
+      if (snapshot.activeSeller.isNotEmpty)
+        'activeSeller': snapshot.activeSeller,
+      if (snapshot.priceTagQueue.isNotEmpty)
+        'priceTagQueue': snapshot.priceTagQueue,
+      if (snapshot.cashDrawerMovements.isNotEmpty)
+        'cashDrawerMovements': snapshot.cashDrawerMovements
+            .map((e) => e.toJson())
+            .toList(),
+      if (snapshot.kaspiConfig.isConfigured || snapshot.kaspiConfig.enabled)
+        'kaspiConfig': snapshot.kaspiConfig.toJson(),
     });
 
     return sections;
@@ -951,6 +973,8 @@ function doPost(e) {
     final rawHiddenCustomers =
         meta['hiddenCustomerSuggestions'] as List<dynamic>? ?? const [];
     final rawHeldSales = meta['heldSales'] as List<dynamic>? ?? const [];
+    final rawApprovalReserves =
+        meta['approvalReserves'] as List<dynamic>? ?? const [];
     final rawSnapshots =
         meta['inventorySnapshots'] as List<dynamic>? ?? const [];
     final rawFeatureUsage =
@@ -999,6 +1023,10 @@ function doPost(e) {
           .whereType<Map<String, dynamic>>()
           .map(HeldSale.fromJson)
           .toList(),
+      approvalReserves: rawApprovalReserves
+          .whereType<Map<String, dynamic>>()
+          .map(ApprovalReserve.fromJson)
+          .toList(),
       negativeStockReminders: rawReminders
           .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0))
         ..removeWhere((_, v) => v <= 0),
@@ -1018,6 +1046,27 @@ function doPost(e) {
       featureUsage: parsedFeatureUsage,
       trashRetentionDays:
           (meta['trashRetentionDays'] as num?)?.toInt() ?? 30,
+      inventorySelectedCategory:
+          (meta['inventorySelectedCategory'] as String?) ?? '',
+      inventorySort: (meta['inventorySort'] as String?) ?? 'newest',
+      posSelectedCategory: (meta['posSelectedCategory'] as String?) ?? '',
+      sellers: (meta['sellers'] as List<dynamic>? ?? const [])
+          .map((e) => '$e')
+          .where((e) => e.trim().isNotEmpty)
+          .toList(),
+      activeSeller: (meta['activeSeller'] as String?) ?? '',
+      priceTagQueue: (meta['priceTagQueue'] as List<dynamic>? ?? const [])
+          .map((e) => '$e')
+          .where((e) => e.trim().isNotEmpty)
+          .toList(),
+      cashDrawerMovements:
+          (meta['cashDrawerMovements'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(CashDrawerMovement.fromJson)
+              .toList(),
+      kaspiConfig: meta['kaspiConfig'] is Map<String, dynamic>
+          ? KaspiConfig.fromJson(meta['kaspiConfig'] as Map<String, dynamic>)
+          : const KaspiConfig(),
     );
   }
 
@@ -1390,7 +1439,22 @@ function doPost(e) {
       matchedLocalIds.add(local.id);
       matchedCount += 1;
 
-      final normalizedRemote = remote.copyWith(id: local.id);
+      final normalizedRemote = remote.copyWith(
+        id: local.id,
+        extraBarcodes: local.extraBarcodes,
+        imagePath: local.imagePath,
+        expiryDate: local.expiryDate,
+        purchaseCurrency: local.purchaseCurrency,
+        purchaseForeignCost: local.purchaseForeignCost,
+        purchaseExchangeRate: local.purchaseExchangeRate,
+        outOfStockSince: local.outOfStockSince,
+        totalOutOfStockDays: local.totalOutOfStockDays,
+        kaspiEnabled: local.kaspiEnabled,
+        kaspiSku: local.kaspiSku,
+        kaspiPrice: local.kaspiPrice,
+        kaspiBrand: local.kaspiBrand,
+        kaspiPreOrderDays: local.kaspiPreOrderDays,
+      );
       final diffs = _computeDiffs(
         local: local,
         remote: normalizedRemote,
@@ -1627,7 +1691,7 @@ function doPost(e) {
           parseDouble(row['wholesalePrice']).clamp(0.0, double.infinity),
       wholesaleMinQty:
           parseInt(row['wholesaleMinQty']).clamp(0, 999999),
-      stock: parseDouble(row['stock']).clamp(0.0, 9999999.0),
+      stock: parseDouble(row['stock']).clamp(-9999999.0, 9999999.0),
       lowStockThreshold: parseInt(row['lowStockThreshold'], fallback: 5).clamp(0, 999999),
       updatedAt: DateTime.tryParse(updatedRaw) ?? fallbackNow,
     );

@@ -9,6 +9,7 @@ import '../models/sale.dart';
 import '../services/export_service.dart';
 import '../services/input_normalizer.dart';
 import '../state/shop_controller.dart';
+import '../widgets/approval_reserves_sheet.dart';
 import '../widgets/attach_barcode_sheet.dart';
 import '../widgets/currency_calculator_dialog.dart';
 import '../widgets/formatters.dart';
@@ -541,6 +542,28 @@ class _PosScreenState extends State<PosScreen> {
     );
   }
 
+  Future<void> _reserveCartForApproval() async {
+    if (widget.controller.cartItemCount == 0) return;
+    final reserve = await showReserveForApprovalDialog(
+      context,
+      widget.controller,
+    );
+    if (reserve != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.controller.strings.reserveSavedMsg)),
+      );
+    }
+  }
+
+  void _openApprovalReserves() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => ApprovalReservesSheet(controller: widget.controller),
+    );
+  }
+
   Future<void> _showSellerPickerSheet() async {
     final nameCtrl = TextEditingController();
     await showModalBottomSheet<void>(
@@ -561,78 +584,84 @@ class _PosScreenState extends State<PosScreen> {
             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
           }
 
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              16,
-              16,
-              16 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.85,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  strings.selectSellerTitle,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: nameCtrl,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => submitNew(),
-                        decoration: InputDecoration(
-                          hintText: strings.addSellerHint,
-                          isDense: true,
-                          border: const OutlineInputBorder(),
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                16 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    strings.selectSellerTitle,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: nameCtrl,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => submitNew(),
+                          decoration: InputDecoration(
+                            hintText: strings.addSellerHint,
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: submitNew,
-                      child: Text(strings.addSellerBtn),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  dense: true,
-                  leading: Icon(
-                    active.isEmpty
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: submitNew,
+                        child: Text(strings.addSellerBtn),
+                      ),
+                    ],
                   ),
-                  title: Text(strings.noSellerOption),
-                  onTap: () async {
-                    await widget.controller.setActiveSeller('');
-                    if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-                  },
-                ),
-                for (final name in sellers)
+                  const SizedBox(height: 8),
                   ListTile(
                     dense: true,
                     leading: Icon(
-                      active == name
+                      active.isEmpty
                           ? Icons.radio_button_checked
                           : Icons.radio_button_unchecked,
                     ),
-                    title: Text(name),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      onPressed: () => widget.controller.removeSeller(name),
-                    ),
+                    title: Text(strings.noSellerOption),
                     onTap: () async {
-                      await widget.controller.setActiveSeller(name);
+                      await widget.controller.setActiveSeller('');
                       if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                     },
                   ),
-              ],
+                  for (final name in sellers)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        active == name
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                      ),
+                      title: Text(name),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        onPressed: () => widget.controller.removeSeller(name),
+                      ),
+                      onTap: () async {
+                        await widget.controller.setActiveSeller(name);
+                        if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                      },
+                    ),
+                ],
+              ),
             ),
           );
         },
@@ -669,24 +698,49 @@ class _PosScreenState extends State<PosScreen> {
           child: Scaffold(
           resizeToAvoidBottomInset: false,
           appBar: AppBar(
-            title: Text(strings.recordSaleTitle),
+            title: Text(
+              strings.recordSaleTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             actions: [
               Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: ActionChip(
-                  avatar: const Icon(Icons.person_outline, size: 16),
-                  label: Text(
-                    activeSeller.isEmpty
-                        ? strings.selectSellerShort
-                        : activeSeller,
-                    overflow: TextOverflow.ellipsis,
+                padding: const EdgeInsets.only(right: 2),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 96),
+                  child: ActionChip(
+                    padding: EdgeInsets.zero,
+                    labelPadding: const EdgeInsets.only(right: 6),
+                    avatar: const Icon(Icons.person_outline, size: 16),
+                    label: Text(
+                      activeSeller.isEmpty
+                          ? strings.selectSellerShort
+                          : activeSeller,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _showSellerPickerSheet,
                   ),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _showSellerPickerSheet,
                 ),
               ),
+              if (widget.controller.approvalReserves.isNotEmpty)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: strings.approvalReservesTitle,
+                  onPressed: _openApprovalReserves,
+                  icon: Badge(
+                    backgroundColor:
+                        widget.controller.dueOrOverdueReserves().isNotEmpty
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                    label: Text('${widget.controller.approvalReserves.length}'),
+                    child: const Icon(Icons.assignment_return_outlined),
+                  ),
+                ),
               if (widget.controller.heldSales.isNotEmpty)
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   tooltip: strings.heldSalesTitle,
                   onPressed: _openHeldSales,
                   icon: Badge(
@@ -695,6 +749,7 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                 ),
               IconButton(
+                visualDensity: VisualDensity.compact,
                 tooltip: strings.shiftClosingTitle,
                 onPressed: () {
                   showModalBottomSheet<void>(
@@ -707,266 +762,437 @@ class _PosScreenState extends State<PosScreen> {
                 },
                 icon: const Icon(Icons.summarize_outlined),
               ),
-              SettingsButton(controller: widget.controller),
               if (cartCount > 0)
-                TextButton(
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: strings.clearCart,
                   onPressed: _clearCartWithUndo,
-                  child: Text(strings.clearCart),
+                  icon: const Icon(Icons.delete_sweep_outlined),
                 ),
+              SettingsButton(controller: widget.controller),
             ],
           ),
-          body: Column(
-            children: [
-              const SizedBox(height: 4),
-              if (_searchQuery.trim().isEmpty && _recentQueries.isNotEmpty)
-                SizedBox(
-                  height: 36,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: _recentQueries.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 6),
-                    itemBuilder: (context, index) {
-                      final recent = _recentQueries[index];
-                      return InputChip(
-                        visualDensity: VisualDensity.compact,
-                        avatar: const Icon(Icons.history, size: 16),
-                        label: Text(recent),
-                        onPressed: () {
-                          setState(() {
-                            _searchController.text = recent;
-                            _searchController.selection =
-                                TextSelection.collapsed(offset: recent.length);
-                            _searchQuery = recent;
-                          });
-                        },
-                        onDeleted: () {
-                          setState(() => _recentQueries.removeAt(index));
-                        },
-                      );
-                    },
-                  ),
-                ),
-              SizedBox(
-                height: 44,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        avatar: const Icon(Icons.bolt_outlined, size: 16),
-                        label: Text(strings.customPosItemBtn),
-                        onPressed: () => _showCustomPosItemDialog(
-                          context,
-                          widget.controller,
-                        ),
-                      ),
-                    ),
-                    if (widget.controller.products.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          avatar: const Icon(Icons.storefront_outlined, size: 16),
-                          label: Text(strings.wholesaleModeChip),
-                          selected: widget.controller.wholesaleCartMode,
-                          onSelected: (selected) {
-                            widget.controller.setWholesaleCartMode(selected);
-                          },
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: Text(
-                            strings.inStockFilter(
-                              widget.controller.products
-                                  .where((p) => p.stock > 0)
-                                  .length,
-                            ),
-                          ),
-                          selected: _inStockOnly,
-                          onSelected: (selected) {
-                            setState(() => _inStockOnly = selected);
-                          },
-                        ),
-                      ),
-                      if (widget.controller.categories.isNotEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(strings.allCategory),
-                            selected: _selectedCategory == null,
-                            onSelected: (_) => _setSelectedCategory(null),
-                          ),
-                        ),
-                        for (final category in widget.controller.categories)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(category),
-                              selected: _selectedCategory == category,
-                              onSelected: (_) => _setSelectedCategory(category),
-                            ),
-                          ),
-                      ],
-                    ],
-                  ],
-                ),
-              ),
-              if (_searchQuery.trim().isEmpty &&
-                  _selectedCategory == null &&
-                  widget.controller.products.isNotEmpty) ...[
-                Builder(
-                  builder: (context) {
-                    final quickItems = _quickTopProducts();
-                    if (quickItems.isEmpty) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            strings.quickPosItemsTitle,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final rawBottomInset = MediaQuery.viewInsetsOf(context).bottom;
+              final isKeyboardOpen = rawBottomInset > 0;
+              final maxBottomInset =
+                  (constraints.maxHeight - (cartCount > 0 ? 172.0 : 92.0))
+                      .clamp(0.0, double.infinity);
+              final effectiveBottomInset =
+                  rawBottomInset.clamp(0.0, maxBottomInset);
+              return Column(
+                children: [
+                  Expanded(
+                    child: CustomScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 4),
+                              if (_searchQuery.trim().isEmpty &&
+                                  _recentQueries.isNotEmpty)
+                                SizedBox(
+                                  height: 36,
+                                  child: ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    itemCount: _recentQueries.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: 6),
+                                    itemBuilder: (context, index) {
+                                      final recent = _recentQueries[index];
+                                      return InputChip(
+                                        visualDensity: VisualDensity.compact,
+                                        avatar: const Icon(
+                                          Icons.history,
+                                          size: 16,
+                                        ),
+                                        label: Text(recent),
+                                        onPressed: () {
+                                          setState(() {
+                                            _searchController.text = recent;
+                                            _searchController.selection =
+                                                TextSelection.collapsed(
+                                              offset: recent.length,
+                                            );
+                                            _searchQuery = recent;
+                                          });
+                                        },
+                                        onDeleted: () {
+                                          setState(
+                                            () => _recentQueries.removeAt(index),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
                                 ),
-                          ),
-                          const SizedBox(height: 6),
-                          SizedBox(
-                            height: 76,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: quickItems.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 8),
-                              itemBuilder: (context, idx) {
-                                final item = quickItems[idx];
-                                final inCart = widget.controller
-                                    .cartQuantityFor(item.id);
-                                final isWholesale = item.hasWholesalePrice &&
-                                    (widget.controller.wholesaleCartMode ||
-                                        item.isAutoWholesaleForQty(inCart));
-                                final price = isWholesale
-                                    ? item.wholesalePrice
-                                    : item.sellPrice;
-                                return SizedBox(
-                                  width: 132,
-                                  child: Material(
-                                    color: inCart > 0
-                                        ? Theme.of(context)
-                                            .colorScheme
-                                            .primaryContainer
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(12),
+                              SizedBox(
+                                height: 44,
+                                child: ListView(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: ActionChip(
+                                        avatar: const Icon(
+                                          Icons.bolt_outlined,
+                                          size: 16,
+                                        ),
+                                        label: Text(strings.customPosItemBtn),
+                                        onPressed: () =>
+                                            _showCustomPosItemDialog(
+                                          context,
+                                          widget.controller,
+                                        ),
+                                      ),
+                                    ),
+                                    if (widget.controller.products.isNotEmpty) ...[
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 8),
+                                        child: FilterChip(
+                                          avatar: const Icon(
+                                            Icons.storefront_outlined,
+                                            size: 16,
+                                          ),
+                                          label: Text(
+                                            strings.wholesaleModeChip,
+                                          ),
+                                          selected: widget
+                                              .controller.wholesaleCartMode,
+                                          onSelected: (selected) {
+                                            widget.controller
+                                                .setWholesaleCartMode(selected);
+                                          },
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 8),
+                                        child: FilterChip(
+                                          label: Text(
+                                            strings.inStockFilter(
+                                              widget.controller.products
+                                                  .where((p) => p.stock > 0)
+                                                  .length,
+                                            ),
+                                          ),
+                                          selected: _inStockOnly,
+                                          onSelected: (selected) {
+                                            setState(
+                                              () => _inStockOnly = selected,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                      if (widget
+                                          .controller.categories.isNotEmpty) ...[
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(right: 8),
+                                          child: ChoiceChip(
+                                            label: Text(strings.allCategory),
+                                            selected: _selectedCategory == null,
+                                            onSelected: (_) =>
+                                                _setSelectedCategory(null),
+                                          ),
+                                        ),
+                                        for (final category
+                                            in widget.controller.categories)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 8,
+                                            ),
+                                            child: ChoiceChip(
+                                              label: Text(category),
+                                              selected:
+                                                  _selectedCategory == category,
+                                              onSelected: (_) =>
+                                                  _setSelectedCategory(
+                                                category,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (widget.controller.approvalReserves.isNotEmpty)
+                                Builder(builder: (context) {
+                                  final reserves =
+                                      widget.controller.approvalReserves;
+                                  final dueCount = widget.controller
+                                      .dueOrOverdueReserves()
+                                      .length;
+                                  final hasOverdue =
+                                      reserves.any((r) => r.isOverdue());
+                                  final theme = Theme.of(context);
+                                  return Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(16, 4, 16, 4),
                                     child: InkWell(
-                                      borderRadius: BorderRadius.circular(12),
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        _addProductToCart(item);
-                                      },
-                                      child: Padding(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: _openApprovalReserves,
+                                      child: Container(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
+                                          horizontal: 12,
                                           vertical: 8,
                                         ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
+                                        decoration: BoxDecoration(
+                                          color: hasOverdue
+                                              ? theme.colorScheme.errorContainer
+                                              : Colors.amber.shade100,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Row(
                                           children: [
-                                            Text(
-                                              item.name,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .labelMedium
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
+                                            Icon(
+                                              Icons.assignment_return_outlined,
+                                              size: 18,
+                                              color: hasOverdue
+                                                  ? theme.colorScheme
+                                                      .onErrorContainer
+                                                  : Colors.deepOrange.shade800,
                                             ),
-                                            Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                Text(
-                                                  formatMoney(price, currency),
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .labelSmall
-                                                      ?.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                      ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                strings.approvalReserveBanner(
+                                                  reserves.length,
+                                                  dueCount,
                                                 ),
-                                                if (inCart > 0)
-                                                  Text(
-                                                    '×${formatQty(inCart)}',
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .labelSmall
-                                                        ?.copyWith(
-                                                          color: Theme.of(context)
-                                                              .colorScheme
-                                                              .primary,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                        ),
-                                                  ),
-                                              ],
+                                                style: theme
+                                                    .textTheme.bodySmall
+                                                    ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                  color: hasOverdue
+                                                      ? theme.colorScheme
+                                                          .onErrorContainer
+                                                      : Colors
+                                                          .deepOrange.shade900,
+                                                ),
+                                              ),
+                                            ),
+                                            const Icon(
+                                              Icons.chevron_right,
+                                              size: 18,
                                             ),
                                           ],
                                         ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ],
-              Expanded(
-                child: widget.controller.products.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(
-                            strings.addGoodsFirst,
-                            textAlign: TextAlign.center,
+                                  );
+                                }),
+                              if (_searchQuery.trim().isEmpty &&
+                                  _selectedCategory == null &&
+                                  widget.controller.products.isNotEmpty) ...[
+                                Builder(
+                                  builder: (context) {
+                                    final quickItems = _quickTopProducts();
+                                    if (quickItems.isEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        4,
+                                        16,
+                                        6,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            strings.quickPosItemsTitle,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium
+                                                ?.copyWith(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          SizedBox(
+                                            height: 76,
+                                            child: ListView.separated(
+                                              scrollDirection: Axis.horizontal,
+                                              itemCount: quickItems.length,
+                                              separatorBuilder: (_, _) =>
+                                                  const SizedBox(width: 8),
+                                              itemBuilder: (context, idx) {
+                                                final item = quickItems[idx];
+                                                final inCart = widget.controller
+                                                    .cartQuantityFor(item.id);
+                                                final isWholesale =
+                                                    item.hasWholesalePrice &&
+                                                        (widget.controller
+                                                                .wholesaleCartMode ||
+                                                            item.isAutoWholesaleForQty(
+                                                              inCart,
+                                                            ));
+                                                final price = isWholesale
+                                                    ? item.wholesalePrice
+                                                    : item.sellPrice;
+                                                return SizedBox(
+                                                  width: 132,
+                                                  child: Material(
+                                                    color: inCart > 0
+                                                        ? Theme.of(context)
+                                                            .colorScheme
+                                                            .primaryContainer
+                                                        : Theme.of(context)
+                                                            .colorScheme
+                                                            .surfaceContainerHighest,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      12,
+                                                    ),
+                                                    child: InkWell(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        12,
+                                                      ),
+                                                      onTap: () {
+                                                        HapticFeedback
+                                                            .selectionClick();
+                                                        _addProductToCart(item);
+                                                      },
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 8,
+                                                        ),
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          mainAxisAlignment:
+                                                              MainAxisAlignment
+                                                                  .spaceBetween,
+                                                          children: [
+                                                            Text(
+                                                              item.name,
+                                                              maxLines: 2,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: Theme.of(
+                                                                context,
+                                                              )
+                                                                  .textTheme
+                                                                  .labelMedium
+                                                                  ?.copyWith(
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                  ),
+                                                            ),
+                                                            Row(
+                                                              mainAxisAlignment:
+                                                                  MainAxisAlignment
+                                                                      .spaceBetween,
+                                                              children: [
+                                                                Text(
+                                                                  formatMoney(
+                                                                    price,
+                                                                    currency,
+                                                                  ),
+                                                                  style: Theme.of(
+                                                                    context,
+                                                                  )
+                                                                      .textTheme
+                                                                      .labelSmall
+                                                                      ?.copyWith(
+                                                                        fontWeight:
+                                                                            FontWeight
+                                                                                .bold,
+                                                                      ),
+                                                                ),
+                                                                if (inCart > 0)
+                                                                  Text(
+                                                                    '×${formatQty(inCart)}',
+                                                                    style: Theme.of(
+                                                                      context,
+                                                                    )
+                                                                        .textTheme
+                                                                        .labelSmall
+                                                                        ?.copyWith(
+                                                                          color: Theme.of(
+                                                                            context,
+                                                                          )
+                                                                              .colorScheme
+                                                                              .primary,
+                                                                          fontWeight:
+                                                                              FontWeight.bold,
+                                                                        ),
+                                                                  ),
+                                                              ],
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                      )
-                    : products.isEmpty
-                        ? Center(child: Text(strings.noMatchingProducts))
-                        : ListView.separated(
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              4,
-                              16,
-                              16 + MediaQuery.viewInsetsOf(context).bottom,
+                        if (widget.controller.products.isEmpty)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                  strings.addGoodsFirst,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             ),
-                            itemCount: products.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (context, index) {
+                          )
+                        else if (products.isEmpty)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Text(strings.noMatchingProducts),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            sliver: SliverList.separated(
+                              itemCount: products.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
                               final product = products[index];
                               final inCart =
                                   widget.controller.cartQuantityFor(product.id);
@@ -1221,7 +1447,10 @@ class _PosScreenState extends State<PosScreen> {
                               );
                             },
                           ),
-              ),
+                          ),
+                      ],
+                    ),
+                  ),
               SafeArea(
                 top: false,
                 child: Container(
@@ -1229,7 +1458,7 @@ class _PosScreenState extends State<PosScreen> {
                     16,
                     10,
                     16,
-                    12 + MediaQuery.viewInsetsOf(context).bottom,
+                    12 + effectiveBottomInset,
                   ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surfaceContainerHigh,
@@ -1294,112 +1523,140 @@ class _PosScreenState extends State<PosScreen> {
                         ],
                       ),
                       if (cartCount > 0) ...[
-                        Builder(
-                          builder: (context) {
-                            final upsell = widget.controller
-                                .frequentlyBoughtTogetherForCart(limit: 3);
-                            if (upsell.isEmpty) return const SizedBox.shrink();
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: SizedBox(
-                                height: 34,
-                                child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    Center(
-                                      child: Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 6),
-                                        child: Text(
-                                          strings.frequentlyBoughtWithLabel,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                        if (!isKeyboardOpen)
+                          Builder(
+                            builder: (context) {
+                              final upsell = widget.controller
+                                  .frequentlyBoughtTogetherForCart(limit: 3);
+                              if (upsell.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: SizedBox(
+                                  height: 34,
+                                  child: ListView(
+                                    scrollDirection: Axis.horizontal,
+                                    children: [
+                                      Center(
+                                        child: Padding(
+                                          padding:
+                                              const EdgeInsets.only(right: 6),
+                                          child: Text(
+                                            strings.frequentlyBoughtWithLabel,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    for (final item in upsell)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 6),
-                                        child: ActionChip(
-                                          visualDensity: VisualDensity.compact,
-                                          avatar: const Icon(
-                                            Icons.add,
-                                            size: 14,
+                                      for (final item in upsell)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(right: 6),
+                                          child: ActionChip(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            avatar: const Icon(
+                                              Icons.add,
+                                              size: 14,
+                                            ),
+                                            label: Text(
+                                              '${item.name} • ${formatMoney(item.sellPrice, currency)}',
+                                            ),
+                                            onPressed: () {
+                                              HapticFeedback.selectionClick();
+                                              _addProductToCart(item);
+                                            },
                                           ),
-                                          label: Text(
-                                            '${item.name} • ${formatMoney(item.sellPrice, currency)}',
-                                          ),
-                                          onPressed: () {
-                                            HapticFeedback.selectionClick();
-                                            _addProductToCart(item);
-                                          },
                                         ),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 10),
+                              );
+                            },
+                          ),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    strings.cartSummary(
-                                      cartCount,
-                                      formatMoney(
-                                        widget.controller.cartSubtotal,
-                                        currency,
-                                      ),
-                                    ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.bold),
+                              child: Text(
+                                strings.cartSummary(
+                                  cartCount,
+                                  formatMoney(
+                                    widget.controller.cartSubtotal,
+                                    currency,
                                   ),
-                                  if (!isCashier)
-                                    Text(
-                                      strings.estProfit(
-                                        formatMoney(
-                                          widget.controller.cartEstimatedProfit,
-                                          currency,
-                                        ),
-                                      ),
-                                      style:
-                                          Theme.of(context).textTheme.bodySmall,
-                                    ),
-                                ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                             ),
+                            if (!isCashier) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  strings.estProfit(
+                                    formatMoney(
+                                      widget.controller.cartEstimatedProfit,
+                                      currency,
+                                    ),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
                             IconButton.filledTonal(
+                              visualDensity: VisualDensity.compact,
                               tooltip: strings.sendEstimateBtn,
                               onPressed: _shareCartEstimate,
                               icon: const Icon(Icons.request_quote_outlined),
                             ),
                             const SizedBox(width: 6),
                             IconButton.filledTonal(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: strings.reserveForApprovalBtn,
+                              onPressed: _reserveCartForApproval,
+                              icon: const Icon(
+                                Icons.assignment_return_outlined,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            IconButton.filledTonal(
+                              visualDensity: VisualDensity.compact,
                               tooltip: strings.holdSaleBtn,
                               onPressed: _holdCurrentSale,
                               icon: const Icon(Icons.pause_circle_outline),
                             ),
                             const SizedBox(width: 8),
-                            FilledButton.icon(
-                              onPressed: _openCheckoutSheet,
-                              icon: const Icon(Icons.point_of_sale),
-                              label: Text(strings.checkout),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _openCheckoutSheet,
+                                icon: const Icon(Icons.point_of_sale),
+                                label: Text(
+                                  strings.checkout,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -1408,7 +1665,9 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                 ),
               ),
-            ],
+                ],
+              );
+            },
           ),
         ),
         );
@@ -3448,62 +3707,79 @@ class _AddProductToCheckoutSheetState extends State<_AddProductToCheckoutSheet> 
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _searchController,
-                        autofocus: true,
-                        textInputAction: TextInputAction.search,
-                        onChanged: (v) => setState(() => _query = v),
-                        onSubmitted: _handleSubmitted,
-                        decoration: InputDecoration(
-                          hintText: strings.searchPosHint,
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: _query.isNotEmpty
-                              ? IconButton(
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _query = '');
-                                  },
-                                  icon: const Icon(Icons.clear),
-                                )
-                              : null,
-                          border: const OutlineInputBorder(),
-                          isDense: true,
+                Expanded(
+                  child: CustomScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _searchController,
+                                    autofocus: true,
+                                    textInputAction: TextInputAction.search,
+                                    onChanged: (v) =>
+                                        setState(() => _query = v),
+                                    onSubmitted: _handleSubmitted,
+                                    decoration: InputDecoration(
+                                      hintText: strings.searchPosHint,
+                                      prefixIcon: const Icon(Icons.search),
+                                      suffixIcon: _query.isNotEmpty
+                                          ? IconButton(
+                                              onPressed: () {
+                                                _searchController.clear();
+                                                setState(() => _query = '');
+                                              },
+                                              icon: const Icon(Icons.clear),
+                                            )
+                                          : null,
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton.filledTonal(
+                                  tooltip: strings.scanBarcodeTitle,
+                                  onPressed: _openScanner,
+                                  icon: const Icon(Icons.qr_code_scanner),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      tooltip: strings.scanBarcodeTitle,
-                      onPressed: _openScanner,
-                      icon: const Icon(Icons.qr_code_scanner),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Expanded(
-                  child: items.isEmpty
-                      ? Center(
-                          child: SingleChildScrollView(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(strings.noMatchingProducts),
-                                if (!isCashier) ...[
-                                  const SizedBox(height: 10),
-                                  FilledButton.tonalIcon(
-                                    onPressed: _createNewProduct,
-                                    icon: const Icon(Icons.add),
-                                    label: Text(strings.addNewGood),
-                                  ),
+                      if (items.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(strings.noMatchingProducts),
+                                  if (!isCashier) ...[
+                                    const SizedBox(height: 10),
+                                    FilledButton.tonalIcon(
+                                      onPressed: _createNewProduct,
+                                      icon: const Icon(Icons.add),
+                                      label: Text(strings.addNewGood),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         )
-                      : ListView.separated(
+                      else
+                        SliverList.separated(
                           itemCount: items.length,
                           separatorBuilder: (_, _) =>
                               const SizedBox(height: 6),
@@ -3620,6 +3896,8 @@ class _AddProductToCheckoutSheetState extends State<_AddProductToCheckoutSheet> 
                             );
                           },
                         ),
+                    ],
+                  ),
                 ),
               ],
             ),

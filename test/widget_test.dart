@@ -69,13 +69,16 @@ void main() {
       expect(receiptText, contains('Aidos'));
       expect(receiptText, contains('2 000'));
 
-      final pdfBytes = await ExportService.buildSaleReceiptPdfBytes(
-        sale1,
-        controller.strings,
-        AppCurrency.kzt,
-        shopName: controller.shopName,
+      final pdfBytes = await tester.runAsync(
+        () => ExportService.buildSaleReceiptPdfBytes(
+          sale1,
+          controller.strings,
+          AppCurrency.kzt,
+          shopName: controller.shopName,
+        ),
       );
-      expect(ascii.decode(pdfBytes.take(5).toList()), '%PDF-');
+      expect(pdfBytes, isNotNull);
+      expect(ascii.decode(pdfBytes!.take(5).toList()), '%PDF-');
 
       controller.addToCart(espresso.id, quantity: 1);
       final sale2 = await controller.completeSale(
@@ -152,6 +155,10 @@ void main() {
 
       final controller = ShopController(storage: InMemoryInventoryStorage());
       await controller.initialize();
+      await controller.restoreFromSnapshot(
+        ShopDataSnapshot(products: catalog, sales: const []),
+        includeSettings: false,
+      );
       expect(controller.findProductBySku('4690653225262')?.id, sample.id);
       expect(controller.findProductBySku('4690653225279')?.id, sample.id);
       expect(controller.findProductBySku('Д-П55 001 БЕЛ')?.id, sample.id);
@@ -311,6 +318,10 @@ void main() {
       final storage = InMemoryInventoryStorage();
       final controller1 = ShopController(storage: storage);
       await controller1.initialize();
+      await controller1.restoreFromSnapshot(
+        ShopDataSnapshot(products: buildInitialCatalog(), sales: const []),
+        includeSettings: false,
+      );
       final initialCount = controller1.products.length;
       expect(initialCount, 3400);
 
@@ -377,7 +388,9 @@ void main() {
       // Hold a sale, serve another customer, then resume the held sale
       final prodA = controller4.products[0];
       final prodB = controller4.products[1];
-      controller4.addToCart(prodA.id, quantity: 2);
+      await controller4.adjustStock(prodA.id, 5);
+      await controller4.adjustStock(prodB.id, 5);
+      expect(controller4.addToCart(prodA.id, quantity: 2), isTrue);
       final held = await controller4.holdCurrentCart(label: 'Клиент 1');
       expect(held, isNotNull);
       expect(controller4.cartItemCount, 0);

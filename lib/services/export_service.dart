@@ -6,8 +6,10 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../l10n/app_strings.dart';
+import '../models/cash_drawer_movement.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
+import '../models/kaspi_config.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/stock_in.dart';
@@ -18,14 +20,49 @@ import 'inventory_storage.dart';
 class ExportService {
   const ExportService._();
 
-  static String _csvEscape(String value) {
+  static String _csvEscape(String value, {String delimiter = ','}) {
     final escaped = value.replaceAll('"', '""');
-    if (escaped.contains(',') ||
+    if (escaped.contains(delimiter) ||
         escaped.contains('"') ||
-        escaped.contains('\n')) {
+        escaped.contains('\n') ||
+        escaped.contains('\r')) {
       return '"$escaped"';
     }
     return escaped;
+  }
+
+  static Future<Directory> _resolveAppSubdir(String subDir) async {
+    Directory baseDir;
+    if (Platform.isAndroid) {
+      var pkg = 'com.example.flutter_application_1';
+      try {
+        final raw = File('/proc/self/cmdline').readAsStringSync();
+        final clean = raw.split('\x00').first.split(':').first.trim();
+        if (clean.isNotEmpty) pkg = clean;
+      } catch (_) {}
+      String? appDataRoot;
+      for (final candidate in ['/data/user/0/$pkg', '/data/data/$pkg']) {
+        if (Directory(candidate).existsSync()) {
+          appDataRoot = candidate;
+          break;
+        }
+      }
+      if (appDataRoot != null) {
+        baseDir = Directory('$appDataRoot/files/small_shop_inventory/$subDir');
+      } else {
+        baseDir = Directory('${Directory.systemTemp.path}/small_shop_inventory/$subDir');
+      }
+    } else {
+      final home =
+          Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+      baseDir = home != null && home.isNotEmpty
+          ? Directory('$home/.small_shop_inventory/$subDir')
+          : Directory('${Directory.systemTemp.path}/small_shop_inventory/$subDir');
+    }
+    if (!await baseDir.exists()) {
+      await baseDir.create(recursive: true);
+    }
+    return baseDir;
   }
 
   static String buildProductsCsv(List<Product> products) {
@@ -133,9 +170,9 @@ class ExportService {
           v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
       buffer.writeln(
         [
-          _csvEscape(p.name),
-          _csvEscape(p.category),
-          _csvEscape(p.sku),
+          _csvEscape(p.name, delimiter: ';'),
+          _csvEscape(p.category, delimiter: ';'),
+          _csvEscape(p.sku, delimiter: ';'),
           numStr(p.costPrice),
           numStr(p.sellPrice),
           p.wholesalePrice > 0 ? numStr(p.wholesalePrice) : '',
@@ -143,11 +180,11 @@ class ExportService {
           '${p.lowStockThreshold}',
           p.marginPercent.toStringAsFixed(1),
           numStr(p.inventoryValue),
-          _csvEscape(p.packQty),
-          _csvEscape(p.boxQty),
-          _csvEscape(p.packBarcode),
-          _csvEscape(p.boxBarcode),
-          _csvEscape(p.id),
+          _csvEscape(p.packQty, delimiter: ';'),
+          _csvEscape(p.boxQty, delimiter: ';'),
+          _csvEscape(p.packBarcode, delimiter: ';'),
+          _csvEscape(p.boxBarcode, delimiter: ';'),
+          _csvEscape(p.id, delimiter: ';'),
         ].join(';'),
       );
     }
@@ -176,12 +213,12 @@ class ExportService {
       for (final f in e.fields) {
         buffer.writeln(
           [
-            _csvEscape(dateStr),
-            _csvEscape(e.productName),
-            _csvEscape(sourceStr),
-            _csvEscape(f.label),
-            _csvEscape(f.oldValue),
-            _csvEscape(f.newValue),
+            _csvEscape(dateStr, delimiter: ';'),
+            _csvEscape(e.productName, delimiter: ';'),
+            _csvEscape(sourceStr, delimiter: ';'),
+            _csvEscape(f.label, delimiter: ';'),
+            _csvEscape(f.oldValue, delimiter: ';'),
+            _csvEscape(f.newValue, delimiter: ';'),
           ].join(';'),
         );
       }
@@ -297,7 +334,7 @@ class ExportService {
               parseNum(map['wholesalePrice']).clamp(0.0, double.infinity),
           wholesaleMinQty:
               parseIntVal(map['wholesaleMinQty']).clamp(0, 999999),
-          stock: parseNum(map['stock']).clamp(0.0, 9999999.0),
+          stock: parseNum(map['stock']).clamp(-9999999.0, 9999999.0),
           lowStockThreshold: parseIntVal(map['lowStockThreshold'], fallback: 5).clamp(0, 999999),
           updatedAt: now,
         ),
@@ -351,6 +388,47 @@ class ExportService {
       'ownerPin': snapshot.ownerPin,
       'useBiometricUnlock': snapshot.useBiometricUnlock,
       'cashierMode': snapshot.cashierMode,
+      'catalogSeeded': snapshot.catalogSeeded,
+      if (snapshot.googleSheetsUrl.isNotEmpty)
+        'googleSheetsUrl': snapshot.googleSheetsUrl,
+      if (snapshot.googleSheetsSecret.isNotEmpty)
+        'googleSheetsSecret': snapshot.googleSheetsSecret,
+      if (snapshot.customCategories.isNotEmpty)
+        'customCategories': snapshot.customCategories,
+      if (snapshot.hiddenCustomerSuggestions.isNotEmpty)
+        'hiddenCustomerSuggestions': snapshot.hiddenCustomerSuggestions,
+      if (snapshot.stockInDraft != null)
+        'stockInDraft': snapshot.stockInDraft!.toJson(),
+      if (snapshot.stocktakeDraft != null)
+        'stocktakeDraft': snapshot.stocktakeDraft!.toJson(),
+      if (snapshot.heldSales.isNotEmpty)
+        'heldSales': snapshot.heldSales.map((h) => h.toJson()).toList(),
+      if (snapshot.approvalReserves.isNotEmpty)
+        'approvalReserves':
+            snapshot.approvalReserves.map((r) => r.toJson()).toList(),
+      if (snapshot.productChanges.isNotEmpty)
+        'productChanges':
+            snapshot.productChanges.map((c) => c.toJson()).toList(),
+      if (snapshot.negativeStockReminders.isNotEmpty)
+        'negativeStockReminders': snapshot.negativeStockReminders,
+      'allowNegativeStock': snapshot.allowNegativeStock,
+      'allowCashierDiscounts': snapshot.allowCashierDiscounts,
+      'autoBackupEnabled': snapshot.autoBackupEnabled,
+      if (snapshot.lastAutoBackupAt.isNotEmpty)
+        'lastAutoBackupAt': snapshot.lastAutoBackupAt,
+      if (snapshot.lastExternalBackupAt.isNotEmpty)
+        'lastExternalBackupAt': snapshot.lastExternalBackupAt,
+      if (snapshot.lastExternalBackupReminderAt.isNotEmpty)
+        'lastExternalBackupReminderAt': snapshot.lastExternalBackupReminderAt,
+      if (snapshot.lastCloudBackupProductsCount >= 0)
+        'lastCloudBackupProductsCount': snapshot.lastCloudBackupProductsCount,
+      if (snapshot.lastCloudBackupSalesCount >= 0)
+        'lastCloudBackupSalesCount': snapshot.lastCloudBackupSalesCount,
+      if (snapshot.pendingSync) 'pendingSync': true,
+      if (snapshot.cloudBackupHashes.isNotEmpty)
+        'cloudBackupHashes': snapshot.cloudBackupHashes,
+      if (snapshot.sheetCatalogBaseline.isNotEmpty)
+        'sheetCatalogBaseline': snapshot.sheetCatalogBaseline,
       'products': snapshot.products.map((p) => p.toJson()).toList(),
       'sales': snapshot.sales.map((s) => s.toJson()).toList(),
       'expenses': snapshot.expenses.map((e) => e.toJson()).toList(),
@@ -363,6 +441,26 @@ class ExportService {
         'featureUsage': snapshot.featureUsage.map(
           (k, v) => MapEntry(k, v.toJson()),
         ),
+      if (snapshot.trashRetentionDays != 30)
+        'trashRetentionDays': snapshot.trashRetentionDays,
+      if (snapshot.inventorySelectedCategory.isNotEmpty)
+        'inventorySelectedCategory': snapshot.inventorySelectedCategory,
+      if (snapshot.inventorySort != 'newest' &&
+          snapshot.inventorySort.isNotEmpty)
+        'inventorySort': snapshot.inventorySort,
+      if (snapshot.posSelectedCategory.isNotEmpty)
+        'posSelectedCategory': snapshot.posSelectedCategory,
+      if (snapshot.sellers.isNotEmpty) 'sellers': snapshot.sellers,
+      if (snapshot.activeSeller.isNotEmpty)
+        'activeSeller': snapshot.activeSeller,
+      if (snapshot.priceTagQueue.isNotEmpty)
+        'priceTagQueue': snapshot.priceTagQueue,
+      if (snapshot.cashDrawerMovements.isNotEmpty)
+        'cashDrawerMovements': snapshot.cashDrawerMovements
+            .map((e) => e.toJson())
+            .toList(),
+      if (snapshot.kaspiConfig.isConfigured || snapshot.kaspiConfig.enabled)
+        'kaspiConfig': snapshot.kaspiConfig.toJson(),
     });
   }
 
@@ -385,6 +483,11 @@ class ExportService {
         if (stat.count > 0) parsedFeatureUsage[entry.key] = stat;
       }
     }
+    final hasAnyData = rawProducts.isNotEmpty ||
+        rawSales.isNotEmpty ||
+        rawExpenses.isNotEmpty ||
+        rawCustomers.isNotEmpty ||
+        rawStockIns.isNotEmpty;
 
     return ShopDataSnapshot(
       products: rawProducts
@@ -411,11 +514,91 @@ class ExportService {
       ownerPin: (decoded['ownerPin'] as String?) ?? '',
       useBiometricUnlock: (decoded['useBiometricUnlock'] as bool?) ?? false,
       cashierMode: (decoded['cashierMode'] as bool?) ?? true,
+      catalogSeeded: (decoded['catalogSeeded'] as bool?) ?? hasAnyData,
+      googleSheetsUrl: (decoded['googleSheetsUrl'] as String?) ?? '',
+      googleSheetsSecret: (decoded['googleSheetsSecret'] as String?) ?? '',
+      customCategories: (decoded['customCategories'] as List<dynamic>? ?? const [])
+          .map((e) => '$e')
+          .toList(),
+      hiddenCustomerSuggestions:
+          (decoded['hiddenCustomerSuggestions'] as List<dynamic>? ?? const [])
+              .map((e) => '$e')
+              .toList(),
+      stockInDraft: decoded['stockInDraft'] is Map<String, dynamic>
+          ? StockInDraft.fromJson(
+              decoded['stockInDraft'] as Map<String, dynamic>,
+            )
+          : null,
+      stocktakeDraft: decoded['stocktakeDraft'] is Map<String, dynamic>
+          ? StocktakeDraft.fromJson(
+              decoded['stocktakeDraft'] as Map<String, dynamic>,
+            )
+          : null,
+      heldSales: (decoded['heldSales'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(HeldSale.fromJson)
+          .toList(),
+      approvalReserves:
+          (decoded['approvalReserves'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(ApprovalReserve.fromJson)
+              .toList(),
+      productChanges: (decoded['productChanges'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ProductChangeEntry.fromJson)
+          .toList(),
+      negativeStockReminders:
+          (decoded['negativeStockReminders'] as Map<String, dynamic>? ??
+                  const {})
+              .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0))
+            ..removeWhere((_, v) => v <= 0),
+      allowNegativeStock: (decoded['allowNegativeStock'] as bool?) ?? true,
+      allowCashierDiscounts:
+          (decoded['allowCashierDiscounts'] as bool?) ?? true,
+      autoBackupEnabled: (decoded['autoBackupEnabled'] as bool?) ?? true,
+      lastAutoBackupAt: (decoded['lastAutoBackupAt'] as String?) ?? '',
+      lastExternalBackupAt: (decoded['lastExternalBackupAt'] as String?) ?? '',
+      lastExternalBackupReminderAt:
+          (decoded['lastExternalBackupReminderAt'] as String?) ?? '',
+      lastCloudBackupProductsCount:
+          (decoded['lastCloudBackupProductsCount'] as num?)?.toInt() ?? -1,
+      lastCloudBackupSalesCount:
+          (decoded['lastCloudBackupSalesCount'] as num?)?.toInt() ?? -1,
+      pendingSync: (decoded['pendingSync'] as bool?) ?? false,
+      cloudBackupHashes:
+          (decoded['cloudBackupHashes'] as Map<String, dynamic>? ?? const {})
+              .map((k, v) => MapEntry(k, '$v')),
+      sheetCatalogBaseline:
+          (decoded['sheetCatalogBaseline'] as Map<String, dynamic>? ?? const {})
+              .map((k, v) => MapEntry(k, '$v')),
       inventorySnapshots: rawSnapshots
           .whereType<Map<String, dynamic>>()
           .map(InventoryValueSnapshot.fromJson)
           .toList(),
       featureUsage: parsedFeatureUsage,
+      trashRetentionDays:
+          (decoded['trashRetentionDays'] as num?)?.toInt() ?? 30,
+      inventorySelectedCategory:
+          (decoded['inventorySelectedCategory'] as String?) ?? '',
+      inventorySort: (decoded['inventorySort'] as String?) ?? 'newest',
+      posSelectedCategory: (decoded['posSelectedCategory'] as String?) ?? '',
+      sellers: (decoded['sellers'] as List<dynamic>? ?? const [])
+          .map((e) => '$e')
+          .where((e) => e.trim().isNotEmpty)
+          .toList(),
+      activeSeller: (decoded['activeSeller'] as String?) ?? '',
+      priceTagQueue: (decoded['priceTagQueue'] as List<dynamic>? ?? const [])
+          .map((e) => '$e')
+          .where((e) => e.trim().isNotEmpty)
+          .toList(),
+      cashDrawerMovements:
+          (decoded['cashDrawerMovements'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(CashDrawerMovement.fromJson)
+              .toList(),
+      kaspiConfig: decoded['kaspiConfig'] is Map<String, dynamic>
+          ? KaspiConfig.fromJson(decoded['kaspiConfig'] as Map<String, dynamic>)
+          : const KaspiConfig(),
     );
   }
 
@@ -783,13 +966,7 @@ class ExportService {
       shopPhone: shopPhone,
       receiptFooter: receiptFooter,
     );
-    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-    final baseDir = home != null && home.isNotEmpty
-        ? Directory('$home/.small_shop_inventory/receipts')
-        : Directory('${Directory.systemTemp.path}/small_shop_inventory/receipts');
-    if (!await baseDir.exists()) {
-      await baseDir.create(recursive: true);
-    }
+    final baseDir = await _resolveAppSubdir('receipts');
     final file = File('${baseDir.path}/receipt_${sale.id}.pdf');
     await file.writeAsBytes(bytes);
     return file.path;
@@ -951,13 +1128,7 @@ class ExportService {
       currency,
       shopName: shopName,
     );
-    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-    final baseDir = home != null && home.isNotEmpty
-        ? Directory('$home/.small_shop_inventory/receipts')
-        : Directory('${Directory.systemTemp.path}/small_shop_inventory/receipts');
-    if (!await baseDir.exists()) {
-      await baseDir.create(recursive: true);
-    }
+    final baseDir = await _resolveAppSubdir('receipts');
     final file = File('${baseDir.path}/stockin_${record.id}.pdf');
     await file.writeAsBytes(bytes);
     return file.path;
@@ -1300,13 +1471,7 @@ class ExportService {
   }
 
   static Future<String> saveExportFile(String filename, String content) async {
-    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-    final baseDir = home != null && home.isNotEmpty
-        ? Directory('$home/.small_shop_inventory/exports')
-        : Directory('${Directory.systemTemp.path}/small_shop_inventory/exports');
-    if (!await baseDir.exists()) {
-      await baseDir.create(recursive: true);
-    }
+    final baseDir = await _resolveAppSubdir('exports');
     final file = File('${baseDir.path}/$filename');
     await writeTextFileAtomically(
       file,
@@ -1354,12 +1519,12 @@ class ExportService {
           .join(', ');
       buffer.writeln(
         [
-          _csvEscape(s.id),
+          _csvEscape(s.id, delimiter: ';'),
           s.createdAt.toIso8601String(),
-          _csvEscape(s.receiptCode),
-          _csvEscape(s.customerName),
-          _csvEscape(s.paymentMethod.name),
-          _csvEscape(itemsSummary),
+          _csvEscape(s.receiptCode, delimiter: ';'),
+          _csvEscape(s.customerName, delimiter: ';'),
+          _csvEscape(s.paymentMethod.name, delimiter: ';'),
+          _csvEscape(itemsSummary, delimiter: ';'),
           s.subtotal.toStringAsFixed(2),
           s.discount.toStringAsFixed(2),
           s.total.toStringAsFixed(2),
@@ -1382,14 +1547,14 @@ class ExportService {
           .join(', ');
       buffer.writeln(
         [
-          _csvEscape(r.id),
+          _csvEscape(r.id, delimiter: ';'),
           r.createdAt.toIso8601String(),
-          _csvEscape(r.supplierName),
-          _csvEscape(r.currencyCode),
+          _csvEscape(r.supplierName, delimiter: ';'),
+          _csvEscape(r.currencyCode, delimiter: ';'),
           r.exchangeRate?.toStringAsFixed(2) ?? '',
           '${r.totalUnits}',
           r.totalCost.toStringAsFixed(2),
-          _csvEscape(itemsSummary),
+          _csvEscape(itemsSummary, delimiter: ';'),
         ].join(';'),
       );
     }

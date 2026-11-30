@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/cash_drawer_movement.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
+import '../models/kaspi_config.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/stock_in.dart';
@@ -215,7 +216,7 @@ class SqliteInventoryStorage implements InventoryStorage {
               sku TEXT NOT NULL,
               sell_price REAL NOT NULL,
               cost_price REAL NOT NULL,
-              stock INTEGER NOT NULL,
+              stock REAL NOT NULL,
               status TEXT NOT NULL,
               updated_at TEXT NOT NULL,
               payload TEXT NOT NULL
@@ -353,6 +354,9 @@ class SqliteInventoryStorage implements InventoryStorage {
           : '',
       'heldSales':
           jsonEncode(snapshot.heldSales.map((h) => h.toJson()).toList()),
+      'approvalReserves': jsonEncode(
+        snapshot.approvalReserves.map((r) => r.toJson()).toList(),
+      ),
       'negativeStockReminders': jsonEncode(snapshot.negativeStockReminders),
       'allowNegativeStock': snapshot.allowNegativeStock ? '1' : '0',
       'allowCashierDiscounts': snapshot.allowCashierDiscounts ? '1' : '0',
@@ -372,6 +376,7 @@ class SqliteInventoryStorage implements InventoryStorage {
       'featureUsage': jsonEncode(
         snapshot.featureUsage.map((k, v) => MapEntry(k, v.toJson())),
       ),
+      'trashRetentionDays': '${snapshot.trashRetentionDays}',
       'inventorySelectedCategory': snapshot.inventorySelectedCategory,
       'inventorySort': snapshot.inventorySort,
       'posSelectedCategory': snapshot.posSelectedCategory,
@@ -381,6 +386,7 @@ class SqliteInventoryStorage implements InventoryStorage {
       'cashDrawerMovements': jsonEncode(
         snapshot.cashDrawerMovements.map((e) => e.toJson()).toList(),
       ),
+      'kaspiConfig': jsonEncode(snapshot.kaspiConfig.toJson()),
     };
   }
 
@@ -442,11 +448,6 @@ class SqliteInventoryStorage implements InventoryStorage {
       final totalCnt = (countRows.first['total_cnt'] as num?)?.toInt() ?? 0;
       dbIsEmpty = totalCnt == 0;
     }
-        saleRows.isEmpty &&
-        expenseRows.isEmpty &&
-        customerRows.isEmpty &&
-        stockInRows.isEmpty &&
-        meta['migrated_from_json'] != '1';
 
     if (dbIsEmpty) {
       final legacy = await _legacyStorage.load();
@@ -600,6 +601,17 @@ class SqliteInventoryStorage implements InventoryStorage {
       } catch (_) {}
     }
 
+    final approvalReserves = <ApprovalReserve>[];
+    final rawApprovalReserves = meta['approvalReserves'] ?? '';
+    if (rawApprovalReserves.isNotEmpty) {
+      try {
+        final list = jsonDecode(rawApprovalReserves) as List<dynamic>;
+        for (final item in list.whereType<Map<String, dynamic>>()) {
+          approvalReserves.add(ApprovalReserve.fromJson(item));
+        }
+      } catch (_) {}
+    }
+
     final inventorySnapshots = <InventoryValueSnapshot>[];
     final rawSnapshots = meta['inventorySnapshots'] ?? '';
     if (rawSnapshots.isNotEmpty) {
@@ -644,6 +656,17 @@ class SqliteInventoryStorage implements InventoryStorage {
       } catch (_) {}
     }
 
+    KaspiConfig kaspiConfig = const KaspiConfig();
+    final rawKaspiConfig = meta['kaspiConfig'] ?? '';
+    if (rawKaspiConfig.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawKaspiConfig);
+        if (decoded is Map<String, dynamic>) {
+          kaspiConfig = KaspiConfig.fromJson(decoded);
+        }
+      } catch (_) {}
+    }
+
     final hasAnyData = products.isNotEmpty ||
         sales.isNotEmpty ||
         expenses.isNotEmpty ||
@@ -675,6 +698,7 @@ class SqliteInventoryStorage implements InventoryStorage {
       stockInDraft: stockInDraft,
       stocktakeDraft: stocktakeDraft,
       heldSales: heldSales,
+      approvalReserves: approvalReserves,
       negativeStockReminders: decodeIntMap(meta['negativeStockReminders']),
       allowNegativeStock: meta['allowNegativeStock'] != '0',
       allowCashierDiscounts: meta['allowCashierDiscounts'] != '0',
@@ -692,6 +716,8 @@ class SqliteInventoryStorage implements InventoryStorage {
       sheetCatalogBaseline: decodeStringMap(meta['sheetCatalogBaseline']),
       inventorySnapshots: inventorySnapshots,
       featureUsage: featureUsage,
+      trashRetentionDays:
+          int.tryParse(meta['trashRetentionDays'] ?? '') ?? 30,
       inventorySelectedCategory: meta['inventorySelectedCategory'] ?? '',
       inventorySort: (meta['inventorySort'] ?? '').isNotEmpty
           ? meta['inventorySort']!
@@ -701,6 +727,7 @@ class SqliteInventoryStorage implements InventoryStorage {
       activeSeller: meta['activeSeller'] ?? '',
       priceTagQueue: decodeStringList(meta['priceTagQueue']),
       cashDrawerMovements: cashDrawerMovements,
+      kaspiConfig: kaspiConfig,
     );
   }
 
@@ -850,7 +877,11 @@ class SqliteInventoryStorage implements InventoryStorage {
 
   @override
   Future<void> save(ShopDataSnapshot snapshot) {
-    _saveQueue = _saveQueue.then((_) => _saveInternal(snapshot)).catchError((_) {});
+    _saveQueue = _saveQueue
+        .then((_) => _saveInternal(snapshot))
+        .catchError((Object e, StackTrace st) {
+      debugPrint('SqliteInventoryStorage.save error: $e\n$st');
+    });
     return _saveQueue;
   }
 

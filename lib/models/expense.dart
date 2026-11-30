@@ -3,6 +3,7 @@ enum ExpenseCategory {
   rent('rent'),
   delivery('delivery'),
   utilities('utilities'),
+  ownerWithdrawal('owner_withdrawal'),
   other('other');
 
   const ExpenseCategory(this.code);
@@ -23,6 +24,7 @@ class Expense {
     required this.category,
     required this.amount,
     this.note = '',
+    this.linkedSaleId = '',
     this.trashedAt,
     required this.createdAt,
   });
@@ -32,11 +34,13 @@ class Expense {
   final ExpenseCategory category;
   final double amount;
   final String note;
+  final String linkedSaleId;
   final DateTime? trashedAt;
   final DateTime createdAt;
 
   bool get isTrashed => trashedAt != null;
   bool get isActive => trashedAt == null;
+  bool get isOwnerWithdrawal => category == ExpenseCategory.ownerWithdrawal;
 
   Expense copyWith({
     String? id,
@@ -44,6 +48,7 @@ class Expense {
     ExpenseCategory? category,
     double? amount,
     String? note,
+    String? linkedSaleId,
     DateTime? trashedAt,
     bool clearTrashedAt = false,
     DateTime? createdAt,
@@ -54,6 +59,7 @@ class Expense {
       category: category ?? this.category,
       amount: amount ?? this.amount,
       note: note ?? this.note,
+      linkedSaleId: linkedSaleId ?? this.linkedSaleId,
       trashedAt: clearTrashedAt ? null : (trashedAt ?? this.trashedAt),
       createdAt: createdAt ?? this.createdAt,
     );
@@ -66,6 +72,7 @@ class Expense {
       'category': category.code,
       'amount': amount,
       'note': note,
+      if (linkedSaleId.isNotEmpty) 'linkedSaleId': linkedSaleId,
       'trashedAt': trashedAt?.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
     };
@@ -79,6 +86,7 @@ class Expense {
       category: ExpenseCategory.fromCode(json['category'] as String?),
       amount: (json['amount'] as num).toDouble(),
       note: (json['note'] as String?) ?? '',
+      linkedSaleId: (json['linkedSaleId'] as String?) ?? '',
       trashedAt: trashedRaw != null ? DateTime.tryParse(trashedRaw) : null,
       createdAt: DateTime.parse(json['createdAt'] as String),
     );

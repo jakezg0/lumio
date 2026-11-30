@@ -465,154 +465,183 @@ class _InvoicesHistorySheetState extends State<InvoicesHistorySheet> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                SegmentedButton<SalesDateFilter>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final option in SalesDateFilter.values)
-                      ButtonSegment(
-                        value: option,
-                        label: Text(
-                          _dateFilterLabel(strings, option),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  selected: {_dateFilter},
-                  onSelectionChanged: (sel) {
-                    setState(() => _dateFilter = sel.first);
-                  },
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<InvoiceHistoryFilter>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: InvoiceHistoryFilter.all,
-                      label: Text(
-                        strings.allCategory,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    ButtonSegment(
-                      value: InvoiceHistoryFilter.sales,
-                      label: Text(
-                        strings.saleInvoicesTab,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    ButtonSegment(
-                      value: InvoiceHistoryFilter.stockIns,
-                      label: Text(
-                        strings.stockInInvoicesTab,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                  selected: {_typeFilter},
-                  onSelectionChanged: (sel) {
-                    setState(() => _typeFilter = sel.first);
-                  },
-                ),
-                if (_typeFilter != InvoiceHistoryFilter.sales &&
-                    totalStockInUnits > 0) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${strings.totalPurchasesForPeriodLabel} (${strings.unitsShort(totalStockInUnits)})',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          formatMoney(totalStockInCost, currency),
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _searchCtrl,
-                  onChanged: (v) => setState(() => _query = v),
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: strings.searchInvoicesHint,
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_query.isNotEmpty)
-                          IconButton(
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(Icons.clear),
-                          ),
-                        IconButton(
-                          tooltip: strings.scanReceiptBarcodeTooltip,
-                          onPressed: () async {
-                            final scanned = await Navigator.of(context).push<String>(
-                              MaterialPageRoute<String>(
-                                builder: (_) => BarcodeScannerScreen(strings: strings),
-                              ),
-                            );
-                            if (scanned != null && scanned.trim().isNotEmpty && mounted) {
-                              setState(() {
-                                _searchCtrl.text = scanned.trim();
-                                _query = scanned.trim();
-                              });
-                            }
-                          },
-                          icon: const Icon(Icons.qr_code_scanner),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Expanded(
-                  child: entries.isEmpty
-                      ? Center(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Text(
-                              _query.trim().isNotEmpty
-                                  ? strings.noInvoicesMatchMsg
-                                  : strings.noInvoicesMsg,
-                              textAlign: TextAlign.center,
+                  child: CustomScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SegmentedButton<SalesDateFilter>(
+                              showSelectedIcon: false,
+                              segments: [
+                                for (final option in SalesDateFilter.values)
+                                  ButtonSegment(
+                                    value: option,
+                                    label: Text(
+                                      _dateFilterLabel(strings, option),
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              selected: {_dateFilter},
+                              onSelectionChanged: (sel) {
+                                setState(() => _dateFilter = sel.first);
+                              },
+                            ),
+                            const SizedBox(height: 8),
+                            SegmentedButton<InvoiceHistoryFilter>(
+                              showSelectedIcon: false,
+                              segments: [
+                                ButtonSegment(
+                                  value: InvoiceHistoryFilter.all,
+                                  label: Text(
+                                    strings.allCategory,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                ButtonSegment(
+                                  value: InvoiceHistoryFilter.sales,
+                                  label: Text(
+                                    strings.saleInvoicesTab,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                ButtonSegment(
+                                  value: InvoiceHistoryFilter.stockIns,
+                                  label: Text(
+                                    strings.stockInInvoicesTab,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                              selected: {_typeFilter},
+                              onSelectionChanged: (sel) {
+                                setState(() => _typeFilter = sel.first);
+                              },
+                            ),
+                            if (_typeFilter != InvoiceHistoryFilter.sales &&
+                                totalStockInUnits > 0) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.6),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${strings.totalPurchasesForPeriodLabel} (${strings.unitsShort(totalStockInUnits)})',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      formatMoney(totalStockInCost, currency),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: _searchCtrl,
+                              onChanged: (v) => setState(() => _query = v),
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search),
+                                hintText: strings.searchInvoicesHint,
+                                isDense: true,
+                                border: const OutlineInputBorder(),
+                                suffixIcon: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_query.isNotEmpty)
+                                      IconButton(
+                                        onPressed: () {
+                                          _searchCtrl.clear();
+                                          setState(() => _query = '');
+                                        },
+                                        icon: const Icon(Icons.clear),
+                                      ),
+                                    IconButton(
+                                      tooltip:
+                                          strings.scanReceiptBarcodeTooltip,
+                                      onPressed: () async {
+                                        final scanned =
+                                            await Navigator.of(context)
+                                                .push<String>(
+                                          MaterialPageRoute<String>(
+                                            builder: (_) =>
+                                                BarcodeScannerScreen(
+                                              strings: strings,
+                                            ),
+                                          ),
+                                        );
+                                        if (scanned != null &&
+                                            scanned.trim().isNotEmpty &&
+                                            mounted) {
+                                          setState(() {
+                                            _searchCtrl.text = scanned.trim();
+                                            _query = scanned.trim();
+                                          });
+                                        }
+                                      },
+                                      icon: const Icon(Icons.qr_code_scanner),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                        ),
+                      ),
+                      if (entries.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Text(
+                                _query.trim().isNotEmpty
+                                    ? strings.noInvoicesMatchMsg
+                                    : strings.noInvoicesMsg,
+                                textAlign: TextAlign.center,
+                              ),
                             ),
                           ),
                         )
-                      : ListView.separated(
+                      else
+                        SliverList.separated(
                           itemCount: entries.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (context, index) {
@@ -971,6 +1000,8 @@ class _InvoicesHistorySheetState extends State<InvoicesHistorySheet> {
                         ),
                       );
                     },
+                  ),
+                    ],
                   ),
                 ),
               ],

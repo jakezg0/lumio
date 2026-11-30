@@ -16,6 +16,7 @@ import '../widgets/price_tag_queue_sheet.dart';
 import '../widgets/purchase_order_sheet.dart';
 import '../widgets/catalog_health_sheet.dart';
 import '../widgets/currency_calculator_dialog.dart';
+import '../widgets/currency_reprice_sheet.dart';
 import '../widgets/daily_advice_sheet.dart';
 import '../widgets/formatters.dart';
 import '../widgets/frozen_cash_sheet.dart';
@@ -986,6 +987,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
+  void _openCurrencyReprice() {
+    showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => CurrencyRepriceSheet(controller: widget.controller),
+    );
+  }
+
   void _openFrozenCash() {
     showModalBottomSheet<void>(
       context: context,
@@ -1170,6 +1180,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           if (value == 'price_list') _openPriceList();
                           if (value == 'suppliers') _openSuppliersDirectory();
                           if (value == 'daily_advice') _openDailyAdvice();
+                          if (value == 'currency_reprice') _openCurrencyReprice();
                           if (value == 'frozen_cash') _openFrozenCash();
                           if (value == 'change_history') _openChangeHistory();
                           if (value == 'toggle_summary') {
@@ -1280,6 +1291,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                       ? '${strings.dailyAdviceTitle} (${dailyAdvices.length})'
                                       : strings.dailyAdviceTitle,
                                 ),
+                              ),
+                            ),
+                          if (widget.controller.products.isNotEmpty)
+                            PopupMenuItem(
+                              value: 'currency_reprice',
+                              child: ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(
+                                  Icons.currency_exchange,
+                                ),
+                                title: Text(strings.currencyRepriceBtn),
                               ),
                             ),
                           if (widget.controller.products.isNotEmpty)
@@ -3858,126 +3881,157 @@ class _ProductChangeHistorySheetState extends State<_ProductChangeHistorySheet> 
               ],
             ),
             const SizedBox(height: 8),
-            TextField(
-              controller: _searchCtrl,
-              onChanged: (v) => setState(() {
-                _query = v;
-                _visibleLimit = _pageSize;
-              }),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: strings.searchGoodsHint,
-                isDense: true,
-                border: const OutlineInputBorder(),
-                suffixIcon: _query.isNotEmpty
-                    ? IconButton(
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.clear),
-                      )
-                    : null,
-              ),
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<SalesDateFilter>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: SalesDateFilter.today,
-                  label: Text(
-                    strings.filterToday,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                ButtonSegment(
-                  value: SalesDateFilter.last7Days,
-                  label: Text(
-                    strings.filter7Days,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                ButtonSegment(
-                  value: SalesDateFilter.all,
-                  label: Text(
-                    strings.filterAll,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-              selected: {_dateFilter},
-              onSelectionChanged: (val) =>
-                  setState(() => _dateFilter = val.first),
-            ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 38,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final item in [
-                    ('all', strings.allCategory),
-                    ('price', strings.filterPrice),
-                    ('stock', strings.filterStock),
-                    ('weight', strings.filterWeight),
-                    ('other', strings.filterOther),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(item.$2),
-                        selected: _kindFilter == item.$1,
-                        onSelected: (_) => setState(() => _kindFilter = item.$1),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            SizedBox(
-              height: 38,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final item in [
-                    ('all', strings.allSourcesLabel),
-                    ('edit', strings.changeSourceLabel('edit')),
-                    ('create', strings.changeSourceLabel('create')),
-                    ('stock_in', strings.changeSourceLabel('stock_in')),
-                    ('stock_in_delete', strings.changeSourceLabel('stock_in_delete')),
-                    ('stocktake', strings.changeSourceLabel('stocktake')),
-                    ('sync', strings.changeSourceLabel('sync')),
-                    ('archive', strings.changeSourceLabel('archive')),
-                    ('trash', strings.changeSourceLabel('trash')),
-                    ('restore', strings.changeSourceLabel('restore')),
-                    ('revert', strings.changeSourceLabel('revert')),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(item.$2),
-                        selected: _sourceFilter == item.$1,
-                        onSelected: (_) =>
-                            setState(() => _sourceFilter = item.$1),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
             Expanded(
-              child: entries.isEmpty
-                  ? Center(child: Text(strings.noChangesYetMsg))
-                  : ListView.builder(
+              child: CustomScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _searchCtrl,
+                          onChanged: (v) => setState(() {
+                            _query = v;
+                            _visibleLimit = _pageSize;
+                          }),
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search),
+                            hintText: strings.searchGoodsHint,
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                            suffixIcon: _query.isNotEmpty
+                                ? IconButton(
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _query = '');
+                                    },
+                                    icon: const Icon(Icons.clear),
+                                  )
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SegmentedButton<SalesDateFilter>(
+                          showSelectedIcon: false,
+                          segments: [
+                            ButtonSegment(
+                              value: SalesDateFilter.today,
+                              label: Text(
+                                strings.filterToday,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            ButtonSegment(
+                              value: SalesDateFilter.last7Days,
+                              label: Text(
+                                strings.filter7Days,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            ButtonSegment(
+                              value: SalesDateFilter.all,
+                              label: Text(
+                                strings.filterAll,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                          selected: {_dateFilter},
+                          onSelectionChanged: (val) =>
+                              setState(() => _dateFilter = val.first),
+                        ),
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 38,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              for (final item in [
+                                ('all', strings.allCategory),
+                                ('price', strings.filterPrice),
+                                ('stock', strings.filterStock),
+                                ('weight', strings.filterWeight),
+                                ('other', strings.filterOther),
+                              ])
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(item.$2),
+                                    selected: _kindFilter == item.$1,
+                                    onSelected: (_) =>
+                                        setState(() => _kindFilter = item.$1),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          height: 38,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              for (final item in [
+                                ('all', strings.allSourcesLabel),
+                                ('edit', strings.changeSourceLabel('edit')),
+                                ('create', strings.changeSourceLabel('create')),
+                                (
+                                  'stock_in',
+                                  strings.changeSourceLabel('stock_in'),
+                                ),
+                                (
+                                  'stock_in_delete',
+                                  strings.changeSourceLabel('stock_in_delete'),
+                                ),
+                                (
+                                  'stocktake',
+                                  strings.changeSourceLabel('stocktake'),
+                                ),
+                                ('sync', strings.changeSourceLabel('sync')),
+                                (
+                                  'archive',
+                                  strings.changeSourceLabel('archive'),
+                                ),
+                                ('trash', strings.changeSourceLabel('trash')),
+                                (
+                                  'restore',
+                                  strings.changeSourceLabel('restore'),
+                                ),
+                                ('revert', strings.changeSourceLabel('revert')),
+                              ])
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(item.$2),
+                                    selected: _sourceFilter == item.$1,
+                                    onSelected: (_) =>
+                                        setState(() => _sourceFilter = item.$1),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                  if (entries.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: Text(strings.noChangesYetMsg)),
+                    )
+                  else
+                    SliverList.builder(
                       itemCount: rows.length + (remainingEntries > 0 ? 1 : 0),
                       itemBuilder: (_, index) {
                         if (index >= rows.length) {
@@ -4182,6 +4236,8 @@ class _ProductChangeHistorySheetState extends State<_ProductChangeHistorySheet> 
                         );
                       },
                     ),
+                ],
+              ),
             ),
           ],
         ),

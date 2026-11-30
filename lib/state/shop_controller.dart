@@ -9,6 +9,8 @@ import '../l10n/app_strings.dart';
 import '../models/cash_drawer_movement.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
+import '../models/kaspi_config.dart';
+import '../models/lakehouse.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/stock_in.dart';
@@ -16,6 +18,8 @@ import '../services/daily_local_backup_service.dart';
 import '../services/google_sheets_service.dart';
 import '../services/input_normalizer.dart';
 import '../services/inventory_storage.dart';
+import '../services/kaspi_service.dart';
+import '../services/lakehouse_service.dart';
 import '../services/sheet_export_helper.dart';
 import '../services/sqlite_inventory_storage.dart';
 
@@ -346,11 +350,16 @@ class ShopController extends ChangeNotifier {
   ShopController({
     InventoryStorage? storage,
     DailyLocalBackupService? dailyBackupService,
+    LakehouseService? lakehouseService,
   })  : _storage = storage ?? SqliteInventoryStorage(),
-        _dailyBackupService = dailyBackupService ?? DailyLocalBackupService();
+        _dailyBackupService = dailyBackupService ?? DailyLocalBackupService(),
+        _lakehouseService = lakehouseService ?? LakehouseService();
 
   final InventoryStorage _storage;
   final DailyLocalBackupService _dailyBackupService;
+  final LakehouseService _lakehouseService;
+  LakehouseSummary? _lakehouseSummary;
+  bool _lakehouseSyncInProgress = false;
 
   final List<Product> _products = [];
   final List<Sale> _sales = [];
@@ -403,6 +412,7 @@ class ShopController extends ChangeNotifier {
   StockInDraft? _stockInDraft;
   StocktakeDraft? _stocktakeDraft;
   final List<HeldSale> _heldSales = [];
+  final List<ApprovalReserve> _approvalReserves = [];
   final List<ProductChangeEntry> _productChanges = [];
   final Map<String, int> _negativeStockReminders = {};
   final List<InventoryValueSnapshot> _inventorySnapshots = [];
@@ -415,6 +425,11 @@ class ShopController extends ChangeNotifier {
   String _activeSeller = '';
   final List<String> _priceTagQueue = [];
   final List<CashDrawerMovement> _cashDrawerMovements = [];
+  KaspiConfig _kaspiConfig = const KaspiConfig();
+  bool _kaspiSyncInProgress = false;
+  String _lastKaspiError = '';
+  DateTime? _lastKaspiAutoPullAt;
+  Timer? _kaspiAutoPushTimer;
   Timer? _usageSaveTimer;
   bool _hasPreRestoreBackup = false;
   DateTime? _preRestoreBackupAt;
@@ -555,6 +570,12 @@ class ShopController extends ChangeNotifier {
   DateTime? get lastSheetPullAt => _lastSheetPullAt;
   String get googleSheetsUrl => _googleSheetsUrl;
   String get googleSheetsSecret => _googleSheetsSecret;
+  KaspiConfig get kaspiConfig => _kaspiConfig;
+  bool get kaspiSyncInProgress => _kaspiSyncInProgress;
+  String get lastKaspiError => _lastKaspiError;
+  int get kaspiProductsCount => products.where((p) => p.kaspiEnabled).length;
+  List<Sale> get kaspiSales =>
+      sales.where((s) => s.isKaspiOrder).toList(growable: false);
 
   List<Product> get products =>
       _products.where((p) => p.isActive).toList(growable: false);
@@ -655,6 +676,14 @@ class ShopController extends ChangeNotifier {
   bool get hasStocktakeDraft =>
       _stocktakeDraft != null && _stocktakeDraft!.hasContent;
   List<HeldSale> get heldSales => List.unmodifiable(_heldSales);
+  List<ApprovalReserve> get approvalReserves =>
+      List.unmodifiable(_approvalReserves);
+  List<ApprovalReserve> dueOrOverdueReserves({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final list = _approvalReserves.where((r) => r.isDueToday(now: ref)).toList()
+      ..sort((a, b) => a.returnBy.compareTo(b.returnBy));
+    return list;
+  }
   List<ProductChangeEntry> get productChanges =>
       List.unmodifiable(_productChanges);
   List<InventoryValueSnapshot> get inventorySnapshots =>
@@ -706,6 +735,11 @@ class ShopController extends ChangeNotifier {
     _maybeSaveDailyLocalBackup();
     if (_autoBackupEnabled && _googleSheetsUrl.trim().isNotEmpty) {
       syncFromSheetInBackground(force: true);
+    }
+    if (_kaspiConfig.enabled &&
+        _kaspiConfig.autoPullOrders &&
+        _kaspiConfig.isOrdersConfigured) {
+      syncKaspiOrdersInBackground(force: true);
     }
   }
 
@@ -796,6 +830,10 @@ class ShopController extends ChangeNotifier {
       ..clear()
       ..addAll(snapshot.heldSales);
     _heldSales.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _approvalReserves
+      ..clear()
+      ..addAll(snapshot.approvalReserves);
+    _approvalReserves.sort((a, b) => a.returnBy.compareTo(b.returnBy));
     final memoryCutoff =
         DateTime.now().subtract(const Duration(days: inMemoryChangeHistoryDays));
     _productChanges
@@ -840,6 +878,7 @@ class ShopController extends ChangeNotifier {
       _cashDrawerMovements
         ..clear()
         ..addAll(snapshot.cashDrawerMovements);
+      _kaspiConfig = snapshot.kaspiConfig;
     }
   }
 
@@ -867,6 +906,7 @@ class ShopController extends ChangeNotifier {
       stockInDraft: _stockInDraft,
       stocktakeDraft: _stocktakeDraft,
       heldSales: List.unmodifiable(_heldSales),
+      approvalReserves: List.unmodifiable(_approvalReserves),
       productChanges: List.unmodifiable(_productChanges),
       negativeStockReminders: Map.unmodifiable(_negativeStockReminders),
       allowNegativeStock: _allowNegativeStock,
@@ -890,6 +930,7 @@ class ShopController extends ChangeNotifier {
       activeSeller: _activeSeller,
       priceTagQueue: List.unmodifiable(_priceTagQueue),
       cashDrawerMovements: List.unmodifiable(_cashDrawerMovements),
+      kaspiConfig: _kaspiConfig,
     );
   }
 
@@ -1008,7 +1049,10 @@ class ShopController extends ChangeNotifier {
     _heldSales.insert(0, held);
     _cart.clear();
     _cartCustomPrices.clear();
+    _customCartProducts.clear();
     _wholesaleDisabledProducts.clear();
+    _wholesaleCartMode = false;
+    _autoWholesaleByCustomer = false;
     _incrementFeatureUsageInMemory(FeatureUsageKeys.holdSale);
     notifyListeners();
     await _persist();
@@ -1032,7 +1076,10 @@ class ShopController extends ChangeNotifier {
     }
     _cart.clear();
     _cartCustomPrices.clear();
+    _customCartProducts.clear();
     _wholesaleDisabledProducts.clear();
+    _wholesaleCartMode = false;
+    _autoWholesaleByCustomer = false;
     for (final entry in held.quantities.entries) {
       final product = findProductById(entry.key);
       if (product == null || !product.isActive) continue;
@@ -1051,6 +1098,128 @@ class ShopController extends ChangeNotifier {
       notifyListeners();
       await _persist();
     }
+  }
+
+  Future<ApprovalReserve?> reserveCartForApproval({
+    required String customerName,
+    String customerPhone = '',
+    required DateTime returnBy,
+    String note = '',
+  }) async {
+    final cleanName = InputNormalizer.normalizeDisplayName(customerName);
+    final cleanPhone = InputNormalizer.normalizePhone(customerPhone);
+    if (cleanName.isEmpty || _cart.isEmpty) return null;
+    final lines = cartLines;
+    if (lines.isEmpty) return null;
+    final now = DateTime.now();
+    final items = <SaleItem>[];
+    for (final line in lines) {
+      final idx = _products.indexWhere((p) => p.id == line.product.id);
+      if (idx != -1) {
+        final current = _products[idx];
+        _products[idx] = _applyStockOutTracking(
+          current,
+          current.copyWith(
+            stock: current.stock - line.quantity,
+            updatedAt: now,
+          ),
+          now,
+        );
+      }
+      items.add(
+        SaleItem(
+          productId: line.product.id,
+          productName: line.product.name,
+          quantity: line.quantity,
+          unitCost: line.product.costPrice,
+          unitPrice: line.unitPrice,
+        ),
+      );
+    }
+    final reserve = ApprovalReserve(
+      id: _nextId('res'),
+      customerName: cleanName,
+      customerPhone: cleanPhone,
+      returnBy: returnBy,
+      items: items,
+      note: note.trim(),
+      createdAt: now,
+    );
+    _approvalReserves.add(reserve);
+    _approvalReserves.sort((a, b) => a.returnBy.compareTo(b.returnBy));
+    if (cleanName.isNotEmpty) {
+      await addCustomer(
+        name: cleanName,
+        phone: cleanPhone,
+      );
+    }
+    clearCart();
+    notifyListeners();
+    await _persist();
+    return reserve;
+  }
+
+  Future<void> returnAllApprovalReserve(String reserveId) async {
+    final idx = _approvalReserves.indexWhere((r) => r.id == reserveId);
+    if (idx == -1) return;
+    final reserve = _approvalReserves.removeAt(idx);
+    final now = DateTime.now();
+    for (final item in reserve.items) {
+      final pIdx = _products.indexWhere((p) => p.id == item.productId);
+      if (pIdx != -1) {
+        final current = _products[pIdx];
+        _products[pIdx] = _applyStockOutTracking(
+          current,
+          current.copyWith(
+            stock: current.stock + item.quantity,
+            updatedAt: now,
+          ),
+          now,
+        );
+      }
+    }
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> settleApprovalReserveToCart(
+    String reserveId, {
+    Map<String, double>? keptQuantities,
+  }) async {
+    final idx = _approvalReserves.indexWhere((r) => r.id == reserveId);
+    if (idx == -1) return;
+    final reserve = _approvalReserves.removeAt(idx);
+    final now = DateTime.now();
+    for (final item in reserve.items) {
+      final pIdx = _products.indexWhere((p) => p.id == item.productId);
+      if (pIdx != -1) {
+        final current = _products[pIdx];
+        _products[pIdx] = _applyStockOutTracking(
+          current,
+          current.copyWith(
+            stock: current.stock + item.quantity,
+            updatedAt: now,
+          ),
+          now,
+        );
+      }
+    }
+    _cart.clear();
+    _cartCustomPrices.clear();
+    _customCartProducts.clear();
+    _wholesaleDisabledProducts.clear();
+    _wholesaleCartMode = false;
+    _autoWholesaleByCustomer = false;
+    for (final item in reserve.items) {
+      final kept = keptQuantities == null
+          ? item.quantity
+          : (keptQuantities[item.productId] ?? 0.0);
+      if (kept > 0.0005) {
+        _cart[item.productId] = kept;
+      }
+    }
+    notifyListeners();
+    await _persist();
   }
 
   Future<void> saveStockInDraft(StockInDraft? draft) async {
@@ -1389,6 +1558,12 @@ class ShopController extends ChangeNotifier {
     if (shouldAutoSync) {
       _scheduleAutoBackup();
     }
+    if (!_suppressAutoBackup &&
+        _kaspiConfig.enabled &&
+        _kaspiConfig.autoPushXml &&
+        _kaspiConfig.isXmlFeedConfigured) {
+      _scheduleKaspiXmlPush();
+    }
   }
 
   void _scheduleAutoBackup() {
@@ -1690,7 +1865,7 @@ class ShopController extends ChangeNotifier {
           normalizedRemote.wholesaleMinQty,
           'wholesaleMinQty',
         ),
-        stock: pickVal(local.stock, normalizedRemote.stock, 'stock'),
+        stock: pickDouble(local.stock, normalizedRemote.stock, 'stock'),
         lowStockThreshold: pickVal(
           local.lowStockThreshold,
           normalizedRemote.lowStockThreshold,
@@ -2170,6 +2345,7 @@ class ShopController extends ChangeNotifier {
   void dispose() {
     _usageSaveTimer?.cancel();
     _autoBackupTimer?.cancel();
+    _kaspiAutoPushTimer?.cancel();
     super.dispose();
   }
 
@@ -2299,6 +2475,532 @@ class ShopController extends ChangeNotifier {
     _googleSheetsSecret = secret.trim();
     notifyListeners();
     await _persist();
+  }
+
+  Future<void> updateKaspiConfig(KaspiConfig config) async {
+    _kaspiConfig = config;
+    notifyListeners();
+    await _persist();
+  }
+
+  Product? findProductByKaspiSku(String rawSku) {
+    final normalized = rawSku.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    for (final product in products) {
+      if (product.kaspiSku.trim().toLowerCase() == normalized) {
+        return product;
+      }
+    }
+    return findProductBySku(rawSku);
+  }
+
+  Future<int> setProductsKaspiEnabled(
+    Iterable<String> productIds,
+    bool enabled,
+  ) async {
+    final targetIds = productIds.toSet();
+    if (targetIds.isEmpty) return 0;
+    final now = DateTime.now();
+    var updated = 0;
+    for (var i = 0; i < _products.length; i++) {
+      final p = _products[i];
+      if (targetIds.contains(p.id) && p.kaspiEnabled != enabled) {
+        _products[i] = p.copyWith(kaspiEnabled: enabled, updatedAt: now);
+        updated += 1;
+      }
+    }
+    if (updated > 0) {
+      notifyListeners();
+      await _persist();
+    }
+    return updated;
+  }
+
+  Future<int> enableKaspiForAllValidSkuProducts() async {
+    final ids = products
+        .where((p) => !p.kaspiEnabled && KaspiService.isValidKaspiSku(p.effectiveKaspiSku))
+        .map((p) => p.id)
+        .toList();
+    return setProductsKaspiEnabled(ids, true);
+  }
+
+  KaspiXmlBuildResult buildKaspiPriceListXml({
+    bool includeAllWithSku = false,
+    DateTime? now,
+  }) {
+    return KaspiService.buildPriceListXml(
+      products: products,
+      config: _kaspiConfig,
+      fallbackShopName: _shopName,
+      includeAllWithSku: includeAllWithSku,
+      now: now,
+    );
+  }
+
+  void _scheduleKaspiXmlPush() {
+    _kaspiAutoPushTimer?.cancel();
+    _kaspiAutoPushTimer = Timer(const Duration(seconds: 4), () {
+      if (_kaspiSyncInProgress) return;
+      pushKaspiXmlFeed(silent: true);
+    });
+  }
+
+  Future<KaspiWorkerHealth> checkKaspiWorkerHealth({
+    KaspiService service = const KaspiService(),
+  }) async {
+    final baseUrl = _kaspiConfig.normalizedWorkerBaseUrl;
+    if (baseUrl.isEmpty) {
+      throw const KaspiSyncException('URL Cloudflare Worker не указан');
+    }
+    return service.checkWorkerHealth(
+      workerBaseUrl: baseUrl,
+      secret: _kaspiConfig.xmlFeedSecret,
+    );
+  }
+
+  List<String> get importedKaspiExternalOrderIds => _sales
+      .where((s) => s.externalOrderId.startsWith('kaspi_'))
+      .map((s) => s.externalOrderId)
+      .toSet()
+      .toList(growable: false);
+
+  Future<KaspiXmlBuildResult> pushKaspiXmlFeed({
+    bool includeAllWithSku = false,
+    bool silent = false,
+    KaspiService service = const KaspiService(),
+  }) async {
+    if (!_kaspiConfig.isXmlFeedConfigured) {
+      const err = 'URL для публикации XML не указан';
+      _lastKaspiError = err;
+      if (!silent) notifyListeners();
+      throw const KaspiSyncException(err);
+    }
+    if (!silent) {
+      _kaspiSyncInProgress = true;
+      _lastKaspiError = '';
+      notifyListeners();
+    }
+    late KaspiXmlBuildResult built;
+    try {
+      if (_kaspiConfig.isWorkerProxyActive) {
+        final prepared = KaspiService.buildWorkerCatalogPayload(
+          products: products,
+          config: _kaspiConfig,
+          fallbackShopName: _shopName,
+          importedOrderIds: importedKaspiExternalOrderIds,
+          includeAllWithSku: includeAllWithSku,
+        );
+        built = prepared.preview;
+        await service.pushCatalogToWorker(
+          workerBaseUrl: _kaspiConfig.normalizedWorkerBaseUrl,
+          payload: prepared.payload,
+          secret: _kaspiConfig.xmlFeedSecret,
+        );
+      } else {
+        built = buildKaspiPriceListXml(includeAllWithSku: includeAllWithSku);
+        await service.pushXmlFeed(
+          pushUrl: _kaspiConfig.xmlFeedPushUrl,
+          xmlContent: built.xml,
+          secret: _kaspiConfig.xmlFeedSecret,
+        );
+      }
+      _kaspiConfig = _kaspiConfig.copyWith(
+        lastXmlPushAt: DateTime.now().toIso8601String(),
+      );
+      _lastKaspiError = '';
+      _suppressAutoBackup = true;
+      try {
+        await _storage.save(createBackupSnapshot());
+      } finally {
+        _suppressAutoBackup = false;
+      }
+      return built;
+    } catch (e) {
+      _lastKaspiError = '$e';
+      if (!silent) rethrow;
+      return buildKaspiPriceListXml(includeAllWithSku: includeAllWithSku);
+    } finally {
+      if (!silent) {
+        _kaspiSyncInProgress = false;
+      }
+      notifyListeners();
+    }
+  }
+
+  void _syncKaspiCommissionExpenseForSale(Sale sale, {DateTime? at}) {
+    final now = at ?? DateTime.now();
+    final existingIdx = _expenses.indexWhere((e) => e.linkedSaleId == sale.id);
+    final shouldHaveCommission =
+        sale.isActive &&
+        sale.paymentMethod == PaymentMethod.kaspiShop &&
+        _kaspiConfig.commissionPercent > 0.009 &&
+        sale.total > 0.009;
+
+    if (shouldHaveCommission) {
+      final commission = _kaspiConfig.calculateCommission(sale.total);
+      if (commission <= 0.009) {
+        if (existingIdx != -1) _expenses.removeAt(existingIdx);
+        return;
+      }
+      final pct = _kaspiConfig.commissionPercent;
+      final pctStr = pct == pct.roundToDouble()
+          ? pct.toStringAsFixed(0)
+          : pct.toStringAsFixed(1);
+      final orderCode = sale.externalOrderCode.trim().isNotEmpty
+          ? sale.externalOrderCode.trim()
+          : sale.receiptCode;
+      final title = strings.kaspiCommissionExpenseTitle(orderCode, pctStr);
+      final note = '${sale.customerName} • ${_fmtNum(sale.total)}';
+      if (existingIdx != -1) {
+        _expenses[existingIdx] = _expenses[existingIdx].copyWith(
+          title: title,
+          amount: commission,
+          note: note,
+          clearTrashedAt: true,
+        );
+      } else {
+        _expenses.insert(
+          0,
+          Expense(
+            id: _nextId('exp'),
+            title: title,
+            category: ExpenseCategory.other,
+            amount: commission,
+            note: note,
+            linkedSaleId: sale.id,
+            createdAt: sale.createdAt,
+          ),
+        );
+      }
+    } else if (existingIdx != -1) {
+      if (sale.isTrashed) {
+        _expenses[existingIdx] = _expenses[existingIdx].copyWith(
+          trashedAt: now,
+        );
+      } else {
+        _expenses.removeAt(existingIdx);
+      }
+    }
+  }
+
+  Future<KaspiOrderSyncResult> applyKaspiOrders(List<KaspiOrder> orders) async {
+    await ensureFullHistoryLoaded();
+    final now = DateTime.now();
+
+    final existingByExternalId = <String, int>{};
+    for (var i = 0; i < _sales.length; i++) {
+      final extId = _sales[i].externalOrderId.trim();
+      if (extId.isNotEmpty) {
+        existingByExternalId[extId] = i;
+      }
+    }
+
+    var importedCount = 0;
+    var updatedStatusCount = 0;
+    var cancelledRestoredCount = 0;
+    var skippedExistingCount = 0;
+    final unmatchedSkus = <String>{};
+    var changed = false;
+
+    for (final order in orders) {
+      final extId = order.externalOrderId;
+      final existingIdx = existingByExternalId[extId];
+
+      if (existingIdx != null) {
+        final existing = _sales[existingIdx];
+        if (order.isCancelledOrReturned && existing.isActive) {
+          for (final item in existing.items) {
+            final pIdx = _products.indexWhere((p) => p.id == item.productId);
+            if (pIdx != -1) {
+              final current = _products[pIdx];
+              _products[pIdx] = _applyStockOutTracking(
+                current,
+                current.copyWith(
+                  stock: current.stock + item.quantity,
+                  updatedAt: now,
+                ),
+                now,
+              );
+            }
+          }
+          final trashedSale = existing.copyWith(
+            externalOrderStatus: order.status,
+            refundNote: existing.refundNote.isEmpty
+                ? 'Kaspi: ${order.status}'
+                : '${existing.refundNote} • Kaspi: ${order.status}',
+            trashedAt: now,
+          );
+          _sales[existingIdx] = trashedSale;
+          _syncKaspiCommissionExpenseForSale(trashedSale, at: now);
+          cancelledRestoredCount += 1;
+          changed = true;
+        } else if (existing.externalOrderStatus != order.status) {
+          _sales[existingIdx] = existing.copyWith(
+            externalOrderStatus: order.status,
+          );
+          updatedStatusCount += 1;
+          changed = true;
+        } else {
+          skippedExistingCount += 1;
+        }
+        continue;
+      }
+
+      if (order.isCancelledOrReturned) {
+        continue;
+      }
+
+      final saleItems = <SaleItem>[];
+      for (final item in order.items) {
+        final matched = findProductByKaspiSku(item.sku);
+        if (matched != null) {
+          final pIdx = _products.indexWhere((p) => p.id == matched.id);
+          if (pIdx != -1) {
+            final current = _products[pIdx];
+            final nextStock = current.stock - item.quantity;
+            _products[pIdx] = _applyStockOutTracking(
+              current,
+              current.copyWith(stock: nextStock, updatedAt: now),
+              now,
+            );
+            if (nextStock < 0) {
+              _negativeStockReminders[current.id] = 5;
+            }
+          }
+          saleItems.add(
+            SaleItem(
+              productId: matched.id,
+              productName: matched.name,
+              quantity: item.quantity,
+              unitCost: matched.costPrice,
+              unitPrice: item.unitPrice > 0 ? item.unitPrice : matched.sellPrice,
+            ),
+          );
+        } else {
+          if (item.sku.trim().isNotEmpty) {
+            unmatchedSkus.add(item.sku.trim());
+          }
+          saleItems.add(
+            SaleItem(
+              productId: 'kaspi_unmatched_${item.sku.trim().isEmpty ? item.entryId : item.sku.trim()}',
+              productName: item.name,
+              quantity: item.quantity,
+              unitCost: 0,
+              unitPrice: item.unitPrice,
+            ),
+          );
+        }
+      }
+
+      if (saleItems.isEmpty && order.totalPrice > 0) {
+        saleItems.add(
+          SaleItem(
+            productId: 'kaspi_order_${order.id}',
+            productName: 'Kaspi #${order.code}',
+            quantity: 1,
+            unitCost: 0,
+            unitPrice: order.totalPrice,
+          ),
+        );
+      }
+      if (saleItems.isEmpty) continue;
+
+      final cleanName = InputNormalizer.normalizeDisplayName(order.customerName);
+      final cleanPhone = InputNormalizer.normalizePhone(order.customerPhone);
+      final subtotal = saleItems.fold(0.0, (sum, i) => sum + i.lineTotal);
+      final resolvedTotal = subtotal > 0 ? subtotal : order.totalPrice;
+
+      final sale = Sale(
+        id: _nextId('ksp'),
+        items: saleItems,
+        paymentMethod: PaymentMethod.kaspiShop,
+        customerName: cleanName.isNotEmpty ? cleanName : 'Kaspi #${order.code}',
+        customerPhone: cleanPhone,
+        sellerName: 'Kaspi',
+        paidAmount: resolvedTotal,
+        paidAt: order.creationDate,
+        externalOrderId: extId,
+        externalOrderCode: order.code,
+        externalOrderStatus: order.status,
+        createdAt: order.creationDate,
+      );
+
+      _sales.add(sale);
+      existingByExternalId[extId] = _sales.length - 1;
+      _syncKaspiCommissionExpenseForSale(sale, at: now);
+
+      if (cleanName.isNotEmpty) {
+        final normKey = InputNormalizer.normalizeNameKey(cleanName);
+        final existsCustomer = _customers.any((c) {
+          if (cleanPhone.isNotEmpty &&
+              InputNormalizer.normalizePhone(c.phone) == cleanPhone) {
+            return true;
+          }
+          return InputNormalizer.normalizeNameKey(c.name) == normKey;
+        });
+        if (!existsCustomer) {
+          _customers.add(
+            Customer(
+              id: _nextId('cus'),
+              name: cleanName,
+              phone: cleanPhone,
+              note: 'Kaspi',
+              createdAt: now,
+            ),
+          );
+        }
+      }
+
+      importedCount += 1;
+      changed = true;
+    }
+
+    _kaspiConfig = _kaspiConfig.copyWith(
+      lastOrdersSyncAt: now.toIso8601String(),
+    );
+
+    if (changed) {
+      _sales.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _expenses.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _customers.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      notifyListeners();
+      await _persist();
+    } else {
+      notifyListeners();
+      _suppressAutoBackup = true;
+      try {
+        await _storage.save(createBackupSnapshot());
+      } finally {
+        _suppressAutoBackup = false;
+      }
+    }
+
+    return KaspiOrderSyncResult(
+      importedCount: importedCount,
+      updatedStatusCount: updatedStatusCount,
+      cancelledRestoredCount: cancelledRestoredCount,
+      skippedExistingCount: skippedExistingCount,
+      unmatchedSkus: unmatchedSkus.toList(),
+    );
+  }
+
+  Future<KaspiOrderSyncResult> syncKaspiOrders({
+    int daysBack = 7,
+    bool forceRefresh = false,
+    KaspiService service = const KaspiService(),
+  }) async {
+    if (!_kaspiConfig.isOrdersConfigured) {
+      const err = 'Укажите URL 24/7 Worker или API-токен Kaspi';
+      _lastKaspiError = err;
+      notifyListeners();
+      throw const KaspiSyncException(err);
+    }
+    _kaspiSyncInProgress = true;
+    _lastKaspiError = '';
+    notifyListeners();
+    try {
+      final List<KaspiOrder> orders;
+      if (_kaspiConfig.isWorkerProxyActive) {
+        orders = await service.fetchOrdersFromWorker(
+          workerBaseUrl: _kaspiConfig.normalizedWorkerBaseUrl,
+          secret: _kaspiConfig.xmlFeedSecret,
+          refresh: forceRefresh,
+          daysBack: daysBack,
+        );
+      } else {
+        orders = await service.fetchOrders(
+          apiToken: _kaspiConfig.apiToken,
+          daysBack: daysBack,
+        );
+      }
+      final result = await applyKaspiOrders(orders);
+      if ((result.importedCount > 0 || result.cancelledRestoredCount > 0) &&
+          _kaspiConfig.isXmlFeedConfigured) {
+        if (_kaspiConfig.isWorkerProxyActive) {
+          // Immediately confirm imported order IDs & fresh stock back to 24/7 Worker
+          // so server-side pending deductions clear without double-deducting.
+          await pushKaspiXmlFeed(silent: true, service: service);
+        } else if (_kaspiConfig.autoPushXml) {
+          _scheduleKaspiXmlPush();
+        }
+      }
+      return result;
+    } catch (e) {
+      _lastKaspiError = '$e';
+      rethrow;
+    } finally {
+      _kaspiSyncInProgress = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncKaspiOrdersInBackground({bool force = false}) async {
+    if (!_kaspiConfig.enabled ||
+        !_kaspiConfig.autoPullOrders ||
+        !_kaspiConfig.isOrdersConfigured) {
+      return;
+    }
+    if (_kaspiSyncInProgress) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastKaspiAutoPullAt != null &&
+        now.difference(_lastKaspiAutoPullAt!) < const Duration(minutes: 2)) {
+      return;
+    }
+    _lastKaspiAutoPullAt = now;
+    try {
+      await syncKaspiOrders(daysBack: 3, forceRefresh: false);
+    } catch (e) {
+      debugPrint('Background Kaspi orders sync error: $e');
+    }
+  }
+
+  Future<void> acceptKaspiOrder(
+    Sale sale, {
+    KaspiService service = const KaspiService(),
+  }) async {
+    if (!_kaspiConfig.isOrdersConfigured) {
+      throw const KaspiSyncException('Укажите URL 24/7 Worker или API-токен Kaspi');
+    }
+    final orderId = sale.externalOrderId.replaceFirst('kaspi_', '').trim();
+    final orderCode = sale.externalOrderCode.trim();
+    if (orderId.isEmpty || orderCode.isEmpty) {
+      throw const KaspiSyncException('У чека нет ID/кода заказа Kaspi');
+    }
+    _kaspiSyncInProgress = true;
+    _lastKaspiError = '';
+    notifyListeners();
+    try {
+      if (_kaspiConfig.isWorkerProxyActive) {
+        await service.acceptOrderViaWorker(
+          workerBaseUrl: _kaspiConfig.normalizedWorkerBaseUrl,
+          orderId: orderId,
+          orderCode: orderCode,
+          secret: _kaspiConfig.xmlFeedSecret,
+        );
+      } else {
+        await service.acceptOrder(
+          apiToken: _kaspiConfig.apiToken,
+          orderId: orderId,
+          orderCode: orderCode,
+        );
+      }
+      final idx = _sales.indexWhere((s) => s.id == sale.id);
+      if (idx != -1) {
+        _sales[idx] = _sales[idx].copyWith(
+          externalOrderStatus: 'ACCEPTED_BY_MERCHANT',
+        );
+        await _persist();
+      }
+    } catch (e) {
+      _lastKaspiError = '$e';
+      rethrow;
+    } finally {
+      _kaspiSyncInProgress = false;
+      notifyListeners();
+    }
   }
 
   String _fmtNum(double v) =>
@@ -2744,7 +3446,7 @@ class ShopController extends ChangeNotifier {
           if (v != null && v >= 0) next = next.copyWith(wholesaleMinQty: v);
         case 'stock':
           final v = double.tryParse(rawOld.replaceAll(',', '.'));
-          if (v != null && v >= 0) next = next.copyWith(stock: v);
+          if (v != null) next = next.copyWith(stock: v);
         case 'unitWeight':
           next = next.copyWith(unitWeight: rawOld);
         case 'name':
@@ -2854,11 +3556,38 @@ class ShopController extends ChangeNotifier {
       final index = _products.indexWhere((p) => p.id == updated.id);
       if (index != -1) {
         final before = _products[index];
-        final next = _applyStockOutTracking(
-          before,
-          updated.copyWith(updatedAt: now),
-          now,
+        final preserved = updated.copyWith(
+          extraBarcodes: updated.extraBarcodes.isEmpty
+              ? before.extraBarcodes
+              : updated.extraBarcodes,
+          imagePath: updated.imagePath.isEmpty
+              ? before.imagePath
+              : updated.imagePath,
+          expiryDate: updated.expiryDate ?? before.expiryDate,
+          purchaseCurrency: updated.purchaseCurrency.isEmpty
+              ? before.purchaseCurrency
+              : updated.purchaseCurrency,
+          purchaseForeignCost: updated.purchaseForeignCost <= 0
+              ? before.purchaseForeignCost
+              : updated.purchaseForeignCost,
+          purchaseExchangeRate: updated.purchaseExchangeRate <= 0
+              ? before.purchaseExchangeRate
+              : updated.purchaseExchangeRate,
+          kaspiEnabled: updated.kaspiEnabled || before.kaspiEnabled,
+          kaspiSku:
+              updated.kaspiSku.isEmpty ? before.kaspiSku : updated.kaspiSku,
+          kaspiPrice: updated.kaspiPrice <= 0
+              ? before.kaspiPrice
+              : updated.kaspiPrice,
+          kaspiBrand: updated.kaspiBrand.isEmpty
+              ? before.kaspiBrand
+              : updated.kaspiBrand,
+          kaspiPreOrderDays: updated.kaspiPreOrderDays <= 0
+              ? before.kaspiPreOrderDays
+              : updated.kaspiPreOrderDays,
+          updatedAt: now,
         );
+        final next = _applyStockOutTracking(before, preserved, now);
         _products[index] = next;
         _recordProductChange(before, next, 'sync');
         if (!updated.isActive) {
@@ -2885,11 +3614,34 @@ class ShopController extends ChangeNotifier {
       });
       if (existingIndex != -1) {
         final before = _products[existingIndex];
-        final next = _applyStockOutTracking(
-          before,
-          item.copyWith(id: before.id, updatedAt: now),
-          now,
+        final preserved = item.copyWith(
+          id: before.id,
+          extraBarcodes: item.extraBarcodes.isEmpty
+              ? before.extraBarcodes
+              : item.extraBarcodes,
+          imagePath: item.imagePath.isEmpty ? before.imagePath : item.imagePath,
+          expiryDate: item.expiryDate ?? before.expiryDate,
+          purchaseCurrency: item.purchaseCurrency.isEmpty
+              ? before.purchaseCurrency
+              : item.purchaseCurrency,
+          purchaseForeignCost: item.purchaseForeignCost <= 0
+              ? before.purchaseForeignCost
+              : item.purchaseForeignCost,
+          purchaseExchangeRate: item.purchaseExchangeRate <= 0
+              ? before.purchaseExchangeRate
+              : item.purchaseExchangeRate,
+          kaspiEnabled: item.kaspiEnabled || before.kaspiEnabled,
+          kaspiSku: item.kaspiSku.isEmpty ? before.kaspiSku : item.kaspiSku,
+          kaspiPrice:
+              item.kaspiPrice <= 0 ? before.kaspiPrice : item.kaspiPrice,
+          kaspiBrand:
+              item.kaspiBrand.isEmpty ? before.kaspiBrand : item.kaspiBrand,
+          kaspiPreOrderDays: item.kaspiPreOrderDays <= 0
+              ? before.kaspiPreOrderDays
+              : item.kaspiPreOrderDays,
+          updatedAt: now,
         );
+        final next = _applyStockOutTracking(before, preserved, now);
         _products[existingIndex] = next;
         _recordProductChange(before, next, 'sync');
         continue;
@@ -3423,7 +4175,7 @@ class ShopController extends ChangeNotifier {
       _buildDebtSummaries(unpaidOnly: false);
 
   Future<void> markAllCustomerDebtsPaid(String customerName) async {
-    final target = customerName.trim();
+    final target = customerName.trim().toLowerCase();
     final now = DateTime.now();
     var changed = false;
     for (var i = 0; i < _sales.length; i++) {
@@ -3432,7 +4184,7 @@ class ShopController extends ChangeNotifier {
       final name = s.customerName.trim().isEmpty
           ? 'Unknown'
           : s.customerName.trim();
-      if (name == target) {
+      if (name.toLowerCase() == target) {
         final history = List<DebtPayment>.from(s.paymentHistory);
         if (s.remainingDebt > 0) {
           history.add(DebtPayment(amount: s.remainingDebt, paidAt: now));
@@ -4376,8 +5128,14 @@ class ShopController extends ChangeNotifier {
     }
   }
 
-  double totalExpensesFor(SalesDateFilter filter) =>
-      filteredExpenses(filter).fold(0.0, (sum, e) => sum + e.amount);
+  double totalExpensesFor(SalesDateFilter filter) => filteredExpenses(filter)
+      .where((e) => !e.isOwnerWithdrawal)
+      .fold(0.0, (sum, e) => sum + e.amount);
+
+  double totalOwnerWithdrawalsFor(SalesDateFilter filter) =>
+      filteredExpenses(filter)
+          .where((e) => e.isOwnerWithdrawal)
+          .fold(0.0, (sum, e) => sum + e.amount);
 
   List<StockInRecord> filteredStockIns(SalesDateFilter filter) {
     final now = DateTime.now();
@@ -4545,6 +5303,9 @@ class ShopController extends ChangeNotifier {
       if (p.sku.trim().isNotEmpty) existing.add(p.sku.trim());
       if (p.packBarcode.trim().isNotEmpty) existing.add(p.packBarcode.trim());
       if (p.boxBarcode.trim().isNotEmpty) existing.add(p.boxBarcode.trim());
+      for (final extra in p.extraBarcodes) {
+        if (extra.trim().isNotEmpty) existing.add(extra.trim());
+      }
     }
     final rng = Random();
     for (var attempt = 0; attempt < 500; attempt++) {
@@ -4585,10 +5346,19 @@ class ShopController extends ChangeNotifier {
     required double stock,
     int lowStockThreshold = 5,
     DateTime? expiryDate,
+    String purchaseCurrency = '',
+    double purchaseForeignCost = 0,
+    double purchaseExchangeRate = 0,
+    bool kaspiEnabled = false,
+    String kaspiSku = '',
+    double kaspiPrice = 0,
+    String kaspiBrand = '',
+    int kaspiPreOrderDays = 0,
   }) async {
     final now = DateTime.now();
     final cleanStock = stock < 0 ? 0.0 : stock;
     final normCategory = InputNormalizer.normalizeDisplayName(category);
+    final cleanCurrency = purchaseCurrency.trim().toUpperCase();
     final product = Product(
       id: _nextId('prd'),
       name: InputNormalizer.normalizeDisplayName(name),
@@ -4610,6 +5380,15 @@ class ShopController extends ChangeNotifier {
       stock: cleanStock,
       lowStockThreshold: lowStockThreshold < 0 ? 0 : lowStockThreshold,
       expiryDate: expiryDate,
+      purchaseCurrency: cleanCurrency,
+      purchaseForeignCost: purchaseForeignCost > 0 ? purchaseForeignCost : 0,
+      purchaseExchangeRate:
+          purchaseExchangeRate > 0 ? purchaseExchangeRate : 0,
+      kaspiEnabled: kaspiEnabled,
+      kaspiSku: InputNormalizer.normalizeBarcode(kaspiSku),
+      kaspiPrice: kaspiPrice > 0 ? kaspiPrice : 0,
+      kaspiBrand: InputNormalizer.normalizeDisplayName(kaspiBrand),
+      kaspiPreOrderDays: kaspiPreOrderDays.clamp(0, 30),
       outOfStockSince: cleanStock <= 0 ? now : null,
       updatedAt: now,
     );
@@ -4712,6 +5491,66 @@ class ShopController extends ChangeNotifier {
     );
   }
 
+  Future<int> repriceProductsByExchangeRate({
+    required List<({
+      String productId,
+      double? newCostPrice,
+      double newSellPrice,
+      double? newWholesalePrice,
+      String? purchaseCurrency,
+      double? purchaseExchangeRate,
+      double? purchaseForeignCost,
+    })> updates,
+  }) async {
+    if (updates.isEmpty) return 0;
+    final now = DateTime.now();
+    var updatedCount = 0;
+    for (final u in updates) {
+      final index = _products.indexWhere((p) => p.id == u.productId);
+      if (index == -1) continue;
+      final before = _products[index];
+      final nextSell = u.newSellPrice > 0 ? u.newSellPrice : before.sellPrice;
+      final nextCost = (u.newCostPrice != null && u.newCostPrice! > 0)
+          ? u.newCostPrice!
+          : before.costPrice;
+      final nextWholesale = (u.newWholesalePrice != null && u.newWholesalePrice! >= 0)
+          ? u.newWholesalePrice!
+          : before.wholesalePrice;
+      final sellChanged = (nextSell - before.sellPrice).abs() > 0.009;
+      final costChanged = (nextCost - before.costPrice).abs() > 0.009;
+      final wholesaleChanged =
+          (nextWholesale - before.wholesalePrice).abs() > 0.009;
+      final rateChanged = u.purchaseExchangeRate != null &&
+          u.purchaseExchangeRate! > 0 &&
+          (u.purchaseExchangeRate! - before.purchaseExchangeRate).abs() > 0.009;
+      if (!sellChanged && !costChanged && !wholesaleChanged && !rateChanged) {
+        continue;
+      }
+      final next = before.copyWith(
+        costPrice: nextCost,
+        sellPrice: nextSell,
+        wholesalePrice: nextWholesale,
+        purchaseCurrency: u.purchaseCurrency ?? before.purchaseCurrency,
+        purchaseExchangeRate:
+            u.purchaseExchangeRate ?? before.purchaseExchangeRate,
+        purchaseForeignCost:
+            u.purchaseForeignCost ?? before.purchaseForeignCost,
+        updatedAt: now,
+      );
+      _products[index] = next;
+      _recordProductChange(before, next, 'reprice', now: now);
+      if (sellChanged && !_priceTagQueue.contains(before.id)) {
+        _priceTagQueue.add(before.id);
+      }
+      updatedCount += 1;
+    }
+    if (updatedCount > 0) {
+      notifyListeners();
+      await _persist();
+    }
+    return updatedCount;
+  }
+
   Future<void> receiveStock({
     String supplierName = '',
     String currencyCode = '',
@@ -4724,19 +5563,34 @@ class ShopController extends ChangeNotifier {
     if (items.isEmpty) return;
     final now = DateTime.now();
 
+    final normCurrency = currencyCode.trim().toUpperCase();
+    final hasForeignRate = normCurrency.isNotEmpty &&
+        normCurrency != _currency.code.toUpperCase() &&
+        exchangeRate != null &&
+        exchangeRate > 0;
+
     for (final item in items) {
       if (item.quantity <= 0) continue;
       final index = _products.indexWhere((p) => p.id == item.productId);
       if (index != -1) {
         final current = _products[index];
+        final nextCost = item.unitCost > 0 ? item.unitCost : current.costPrice;
         final next = _applyStockOutTracking(
           current,
           current.copyWith(
             stock: current.stock + item.quantity,
-            costPrice: item.unitCost > 0 ? item.unitCost : current.costPrice,
+            costPrice: nextCost,
             sellPrice: (item.newSellPrice != null && item.newSellPrice! > 0)
                 ? item.newSellPrice!
                 : current.sellPrice,
+            purchaseCurrency:
+                hasForeignRate ? normCurrency : current.purchaseCurrency,
+            purchaseExchangeRate: hasForeignRate
+                ? exchangeRate
+                : current.purchaseExchangeRate,
+            purchaseForeignCost: (hasForeignRate && nextCost > 0)
+                ? ((nextCost / exchangeRate) * 1000).roundToDouble() / 1000
+                : current.purchaseForeignCost,
             updatedAt: now,
           ),
           now,
@@ -5031,12 +5885,19 @@ class ShopController extends ChangeNotifier {
       }
     }
 
-    _expenses.removeWhere(
-      (e) =>
-          e.category == ExpenseCategory.purchase &&
-          (e.amount - record.totalCost).abs() < 0.01 &&
-          e.createdAt.difference(record.createdAt).inSeconds.abs() <= 2,
-    );
+    final initialExpenseAmount = record.isCredit
+        ? (record.paymentHistory.isNotEmpty
+            ? record.paymentHistory.first.amount
+            : 0.0)
+        : record.totalCost;
+    if (initialExpenseAmount > 0.009) {
+      _expenses.removeWhere(
+        (e) =>
+            e.category == ExpenseCategory.purchase &&
+            (e.amount - initialExpenseAmount).abs() < 0.01 &&
+            e.createdAt.difference(record.createdAt).inSeconds.abs() <= 2,
+      );
+    }
 
     notifyListeners();
     await _persist();
@@ -5467,6 +6328,8 @@ class ShopController extends ChangeNotifier {
     if (replaceCart) {
       _cart.clear();
       _cartCustomPrices.clear();
+      _customCartProducts.clear();
+      _wholesaleDisabledProducts.clear();
     }
     var addedLines = 0;
     var skippedCount = 0;
@@ -5908,6 +6771,7 @@ class ShopController extends ChangeNotifier {
     }
 
     _sales.insert(0, sale);
+    _syncKaspiCommissionExpenseForSale(sale, at: now);
     _cart.clear();
     _cartCustomPrices.clear();
     _customCartProducts.clear();
@@ -6146,7 +7010,7 @@ class ShopController extends ChangeNotifier {
                 ? sale.returnReason
                 : '${sale.returnReason} • $cleanReason'));
 
-    _sales[index] = sale.copyWith(
+    final updatedSale = sale.copyWith(
       items: updatedItems,
       discount: newDiscount,
       cashAdjustments: updatedAdjustments,
@@ -6157,6 +7021,8 @@ class ShopController extends ChangeNotifier {
       returnReason: combinedReason,
       paidAmount: nextPaidAmount,
     );
+    _sales[index] = updatedSale;
+    _syncKaspiCommissionExpenseForSale(updatedSale, at: now);
     if (!returnToStock && defectCostTotal > 0.009) {
       final defectNote = [
         returnedParts.join(', '),
@@ -6216,6 +7082,7 @@ class ShopController extends ChangeNotifier {
         paidAt: sale.paidAt ?? now,
       );
     }
+    _syncKaspiCommissionExpenseForSale(_sales[index], at: now);
     notifyListeners();
     await _persist();
   }
@@ -6267,7 +7134,9 @@ class ShopController extends ChangeNotifier {
       }
     }
 
-    _sales[index] = sale.copyWith(trashedAt: now);
+    final trashedSale = sale.copyWith(trashedAt: now);
+    _sales[index] = trashedSale;
+    _syncKaspiCommissionExpenseForSale(trashedSale, at: now);
     notifyListeners();
     await _persist();
     return true;
@@ -6295,10 +7164,12 @@ class ShopController extends ChangeNotifier {
       }
     }
 
-    _sales[index] = sale.copyWith(
+    final restoredSale = sale.copyWith(
       clearArchivedAt: true,
       clearTrashedAt: true,
     );
+    _sales[index] = restoredSale;
+    _syncKaspiCommissionExpenseForSale(restoredSale, at: now);
     notifyListeners();
     await _persist();
   }
@@ -6341,6 +7212,7 @@ class ShopController extends ChangeNotifier {
     final before = _sales.length;
     _sales.removeWhere((s) => s.id == saleId);
     if (_sales.length == before) return false;
+    _expenses.removeWhere((e) => e.linkedSaleId == saleId);
     notifyListeners();
     await _persist();
     return true;
@@ -6567,6 +7439,18 @@ class ShopController extends ChangeNotifier {
       );
     }
 
+    // Lakehouse Bronze preservation: persist raw gzipped year partitions before
+    // operational compression so archived years remain SQL-queryable forever.
+    try {
+      await _lakehouseService.persistYearArchivePartition(
+        year: year,
+        sales: eligibleSales,
+        stockIns: eligibleStockIns,
+      );
+    } catch (_) {
+      // Best-effort Bronze archive persistence.
+    }
+
     var summariesCreated = 0;
 
     // Group & compress sales by month
@@ -6754,6 +7638,62 @@ class ShopController extends ChangeNotifier {
     _cart.clear();
     notifyListeners();
     await _persist();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lakehouse (Bronze raw files -> Silver SQL tables -> Gold analytical views)
+  // ---------------------------------------------------------------------------
+
+  LakehouseSummary? get lakehouseSummary => _lakehouseSummary;
+  bool get lakehouseSyncInProgress => _lakehouseSyncInProgress;
+  List<LakehousePreset> get lakehousePresets =>
+      LakehouseService.presetsFor(strings);
+
+  Future<LakehouseSummary> syncLakehouse() async {
+    _lakehouseSyncInProgress = true;
+    notifyListeners();
+    try {
+      await ensureFullHistoryLoaded();
+      final summary = await _lakehouseService.syncFromSnapshot(
+        createBackupSnapshot(),
+      );
+      _lakehouseSummary = summary;
+      return summary;
+    } finally {
+      _lakehouseSyncInProgress = false;
+      notifyListeners();
+    }
+  }
+
+  Future<LakehouseQueryResult> runLakehouseSql(String sql) async {
+    if (_lakehouseSummary == null) {
+      await syncLakehouse();
+    }
+    return _lakehouseService.executeSql(sql);
+  }
+
+  Future<LakehouseRawFile> ingestRawDataToLakehouse({
+    required String fileName,
+    required String rawContent,
+    String? customTableName,
+  }) async {
+    if (_lakehouseSummary == null) {
+      await syncLakehouse();
+    }
+    final entry = await _lakehouseService.ingestRawContent(
+      fileName: fileName,
+      rawContent: rawContent,
+      customTableName: customTableName,
+    );
+    _lakehouseSummary = _lakehouseService.currentSummary();
+    notifyListeners();
+    return entry;
+  }
+
+  Future<void> removeLakehouseExternalFile(String fileId) async {
+    await _lakehouseService.removeExternalFile(fileId);
+    _lakehouseSummary = _lakehouseService.currentSummary();
+    notifyListeners();
   }
 }
 

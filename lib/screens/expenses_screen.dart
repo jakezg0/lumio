@@ -128,6 +128,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 .where((e) => e.category == _selectedCategory)
                 .toList();
         final totalExpenses = widget.controller.totalExpensesFor(_filter);
+        final ownerWithdrawalsTotal =
+            widget.controller.totalOwnerWithdrawalsFor(_filter);
         final netProfit = grossProfit - totalExpenses;
         final categoryTotals = <ExpenseCategory, double>{};
         for (final expense in allPeriodExpenses) {
@@ -140,6 +142,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           ..sort((a, b) => b.value.compareTo(a.value));
 
         return Scaffold(
+          resizeToAvoidBottomInset: false,
           appBar: AppBar(
             title: Text(strings.expensesTitle),
             actions: [
@@ -163,11 +166,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             icon: const Icon(Icons.add),
             label: Text(strings.addExpense),
           ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: SegmentedButton<SalesDateFilter>(
+          body: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: SegmentedButton<SalesDateFilter>(
                   showSelectedIcon: false,
                   segments: [
                     for (final option in SalesDateFilter.values)
@@ -306,6 +314,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                             ),
                           ],
                         ),
+                        if (ownerWithdrawalsTotal > 0.009) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '${strings.ownerWithdrawalsSummaryLabel}: ${formatMoney(ownerWithdrawalsTotal, currency)}',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
                         if (sortedCategoryTotals.isNotEmpty) ...[
                           const Divider(height: 18),
                           Wrap(
@@ -361,14 +379,31 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Expanded(
-                child: expenses.isEmpty
-                    ? Center(child: Text(strings.noExpensesMsg))
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
-                        itemCount: expenses.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
+                  ],
+                ),
+              ),
+              if (expenses.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(strings.noExpensesMsg),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    4,
+                    16,
+                    88 + MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  sliver: SliverList.separated(
+                    itemCount: expenses.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
                           final expense = expenses[index];
                           return Card(
                             margin: EdgeInsets.zero,
@@ -426,7 +461,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           );
                         },
                       ),
-              ),
+                ),
             ],
           ),
         );
@@ -574,6 +609,9 @@ class _ExpenseFormSheetState extends State<_ExpenseFormSheet> {
     final isEditing = widget.existing != null;
 
     final templates = <({String title, ExpenseCategory category})>[
+      (title: strings.tplOwnerLunch, category: ExpenseCategory.ownerWithdrawal),
+      (title: strings.tplOwnerFuel, category: ExpenseCategory.ownerWithdrawal),
+      (title: strings.tplOwnerPersonal, category: ExpenseCategory.ownerWithdrawal),
       (title: strings.tplRent, category: ExpenseCategory.rent),
       (title: strings.tplDelivery, category: ExpenseCategory.delivery),
       (title: strings.tplUtilities, category: ExpenseCategory.utilities),

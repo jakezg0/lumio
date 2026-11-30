@@ -44,30 +44,32 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
         title: Text(
           isDeposit ? strings.cashDepositTitle : strings.cashWithdrawalTitle,
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amountCtrl,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: strings.expenseAmountLabel,
-                suffixText: currency.symbol,
-                border: const OutlineInputBorder(),
-                isDense: true,
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amountCtrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: strings.expenseAmountLabel,
+                  suffixText: currency.symbol,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: noteCtrl,
-              decoration: InputDecoration(
-                labelText: strings.cashMovementNoteHint,
-                border: const OutlineInputBorder(),
-                isDense: true,
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteCtrl,
+                decoration: InputDecoration(
+                  labelText: strings.cashMovementNoteHint,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -251,11 +253,14 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
         final movements = widget.controller.todayCashDrawerMovements;
         final depositsTotal = widget.controller.todayCashDepositsTotal;
         final withdrawalsTotal = widget.controller.todayCashWithdrawalsTotal;
+        final ownerWithdrawalsTotal = widget.controller
+            .totalOwnerWithdrawalsFor(SalesDateFilter.today);
         final expectedCash = openingFloat +
             cashSales +
             depositsTotal -
             withdrawalsTotal -
-            expensesTotal;
+            expensesTotal -
+            ownerWithdrawalsTotal;
         final actualCash = _parseNumber(_actualCashCtrl.text);
         final diff = actualCash != null ? actualCash - expectedCash : null;
 
@@ -432,10 +437,15 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      strings.paymentMethodLabel(method.name),
-                                      style: theme.textTheme.bodyMedium,
+                                    Expanded(
+                                      child: Text(
+                                        strings.paymentMethodLabel(method.name),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium,
+                                      ),
                                     ),
+                                    const SizedBox(width: 8),
                                     Text(
                                       formatMoney(
                                         breakdown[method] ?? 0,
@@ -453,10 +463,15 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '${strings.returnsSummaryLabel} ($returnsCount)',
-                              style: theme.textTheme.bodyMedium,
+                            Expanded(
+                              child: Text(
+                                '${strings.returnsSummaryLabel} ($returnsCount)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium,
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               returnsTotal > 0.009
                                   ? '-${formatMoney(returnsTotal, currency)}'
@@ -474,10 +489,15 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '${strings.totalExpensesLabel} ($expensesCount)',
-                              style: theme.textTheme.bodyMedium,
+                            Expanded(
+                              child: Text(
+                                '${strings.totalExpensesLabel} ($expensesCount)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium,
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               formatMoney(expensesTotal, currency),
                               style: theme.textTheme.bodyMedium?.copyWith(
@@ -593,7 +613,11 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
                                 onPressed: () =>
                                     _promptCashMovement(isDeposit: true),
                                 icon: const Icon(Icons.add, size: 18),
-                                label: Text(strings.cashDepositBtn),
+                                label: Text(
+                                  strings.cashDepositBtn,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -602,7 +626,11 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
                                 onPressed: () =>
                                     _promptCashMovement(isDeposit: false),
                                 icon: const Icon(Icons.remove, size: 18),
-                                label: Text(strings.cashWithdrawalBtn),
+                                label: Text(
+                                  strings.cashWithdrawalBtn,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
                           ],
@@ -665,12 +693,18 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    strings.shiftExpectedCashLabel,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
+                                  Expanded(
+                                    child: Text(
+                                      strings.shiftExpectedCashLabel,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Text(
                                     formatMoney(expectedCash, currency),
                                     style: theme.textTheme.titleMedium

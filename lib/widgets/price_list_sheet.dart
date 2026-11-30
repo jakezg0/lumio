@@ -63,14 +63,19 @@ class _PriceListSheetState extends State<PriceListSheet> {
             .where((line) => RegExp(r'^\d+\.\s').hasMatch(line))
             .length;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
-      child: Column(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -220,6 +225,7 @@ class _PriceListSheetState extends State<PriceListSheet> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

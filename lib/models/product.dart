@@ -21,8 +21,16 @@ class Product {
     required this.stock,
     this.lowStockThreshold = 5,
     this.expiryDate,
+    this.purchaseCurrency = '',
+    this.purchaseForeignCost = 0,
+    this.purchaseExchangeRate = 0,
     this.outOfStockSince,
     this.totalOutOfStockDays = 0,
+    this.kaspiEnabled = false,
+    this.kaspiSku = '',
+    this.kaspiPrice = 0,
+    this.kaspiBrand = '',
+    this.kaspiPreOrderDays = 0,
     this.archivedAt,
     this.trashedAt,
     required this.updatedAt,
@@ -49,17 +57,43 @@ class Product {
   final double stock;
   final int lowStockThreshold;
   final DateTime? expiryDate;
+  final String purchaseCurrency;
+  final double purchaseForeignCost;
+  final double purchaseExchangeRate;
   final DateTime? outOfStockSince;
   final int totalOutOfStockDays;
+  final bool kaspiEnabled;
+  final String kaspiSku;
+  final double kaspiPrice;
+  final String kaspiBrand;
+  final int kaspiPreOrderDays;
   final DateTime? archivedAt;
   final DateTime? trashedAt;
   final DateTime updatedAt;
+
+  String get effectiveKaspiSku =>
+      kaspiSku.trim().isNotEmpty ? kaspiSku.trim() : sku.trim();
+
+  double effectiveKaspiPrice({double defaultMarkupPercent = 0}) {
+    if (kaspiPrice > 0.009) return kaspiPrice;
+    if (defaultMarkupPercent.abs() <= 0.001) return sellPrice;
+    final adjusted = sellPrice * (1.0 + defaultMarkupPercent / 100.0);
+    return adjusted < 0 ? 0 : adjusted.roundToDouble();
+  }
 
   bool get isArchived => archivedAt != null && trashedAt == null;
   bool get isTrashed => trashedAt != null;
   bool get isActive => archivedAt == null && trashedAt == null;
 
   bool get hasWholesalePrice => wholesalePrice > 0.009;
+
+  bool get hasForeignCost =>
+      purchaseCurrency.trim().isNotEmpty && purchaseForeignCost > 0.0001;
+
+  double? costAtExchangeRate(double newRate) {
+    if (!hasForeignCost || newRate <= 0) return null;
+    return ((purchaseForeignCost * newRate) * 100).roundToDouble() / 100;
+  }
 
   bool get hasAutoWholesale => hasWholesalePrice && wholesaleMinQty > 0;
 
@@ -142,9 +176,17 @@ class Product {
     int? lowStockThreshold,
     DateTime? expiryDate,
     bool clearExpiryDate = false,
+    String? purchaseCurrency,
+    double? purchaseForeignCost,
+    double? purchaseExchangeRate,
     DateTime? outOfStockSince,
     bool clearOutOfStockSince = false,
     int? totalOutOfStockDays,
+    bool? kaspiEnabled,
+    String? kaspiSku,
+    double? kaspiPrice,
+    String? kaspiBrand,
+    int? kaspiPreOrderDays,
     DateTime? archivedAt,
     bool clearArchivedAt = false,
     DateTime? trashedAt,
@@ -173,10 +215,18 @@ class Product {
       stock: stock ?? this.stock,
       lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
       expiryDate: clearExpiryDate ? null : (expiryDate ?? this.expiryDate),
+      purchaseCurrency: purchaseCurrency ?? this.purchaseCurrency,
+      purchaseForeignCost: purchaseForeignCost ?? this.purchaseForeignCost,
+      purchaseExchangeRate: purchaseExchangeRate ?? this.purchaseExchangeRate,
       outOfStockSince: clearOutOfStockSince
           ? null
           : (outOfStockSince ?? this.outOfStockSince),
       totalOutOfStockDays: totalOutOfStockDays ?? this.totalOutOfStockDays,
+      kaspiEnabled: kaspiEnabled ?? this.kaspiEnabled,
+      kaspiSku: kaspiSku ?? this.kaspiSku,
+      kaspiPrice: kaspiPrice ?? this.kaspiPrice,
+      kaspiBrand: kaspiBrand ?? this.kaspiBrand,
+      kaspiPreOrderDays: kaspiPreOrderDays ?? this.kaspiPreOrderDays,
       archivedAt: clearArchivedAt ? null : (archivedAt ?? this.archivedAt),
       trashedAt: clearTrashedAt ? null : (trashedAt ?? this.trashedAt),
       updatedAt: updatedAt ?? this.updatedAt,
@@ -207,9 +257,20 @@ class Product {
       'lowStockThreshold': lowStockThreshold,
       if (expiryDate != null)
         'expiryDate': expiryDate!.toIso8601String(),
+      if (purchaseCurrency.isNotEmpty)
+        'purchaseCurrency': purchaseCurrency,
+      if (purchaseForeignCost > 0)
+        'purchaseForeignCost': purchaseForeignCost,
+      if (purchaseExchangeRate > 0)
+        'purchaseExchangeRate': purchaseExchangeRate,
       if (outOfStockSince != null)
         'outOfStockSince': outOfStockSince!.toIso8601String(),
       if (totalOutOfStockDays > 0) 'totalOutOfStockDays': totalOutOfStockDays,
+      if (kaspiEnabled) 'kaspiEnabled': true,
+      if (kaspiSku.isNotEmpty) 'kaspiSku': kaspiSku,
+      if (kaspiPrice > 0) 'kaspiPrice': kaspiPrice,
+      if (kaspiBrand.isNotEmpty) 'kaspiBrand': kaspiBrand,
+      if (kaspiPreOrderDays > 0) 'kaspiPreOrderDays': kaspiPreOrderDays,
       'archivedAt': archivedAt?.toIso8601String(),
       'trashedAt': trashedAt?.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
@@ -247,10 +308,21 @@ class Product {
       stock: (json['stock'] as num).toDouble(),
       lowStockThreshold: (json['lowStockThreshold'] as num?)?.toInt() ?? 5,
       expiryDate: expiryRaw != null ? DateTime.tryParse(expiryRaw) : null,
+      purchaseCurrency: (json['purchaseCurrency'] as String?) ?? '',
+      purchaseForeignCost:
+          (json['purchaseForeignCost'] as num?)?.toDouble() ?? 0,
+      purchaseExchangeRate:
+          (json['purchaseExchangeRate'] as num?)?.toDouble() ?? 0,
       outOfStockSince:
           outOfStockRaw != null ? DateTime.tryParse(outOfStockRaw) : null,
       totalOutOfStockDays:
           (json['totalOutOfStockDays'] as num?)?.toInt() ?? 0,
+      kaspiEnabled: json['kaspiEnabled'] == true,
+      kaspiSku: (json['kaspiSku'] as String?) ?? '',
+      kaspiPrice: (json['kaspiPrice'] as num?)?.toDouble() ?? 0,
+      kaspiBrand: (json['kaspiBrand'] as String?) ?? '',
+      kaspiPreOrderDays:
+          ((json['kaspiPreOrderDays'] as num?)?.toInt() ?? 0).clamp(0, 30),
       archivedAt: archivedRaw != null ? DateTime.tryParse(archivedRaw) : null,
       trashedAt: trashedRaw != null ? DateTime.tryParse(trashedRaw) : null,
       updatedAt: DateTime.parse(json['updatedAt'] as String),

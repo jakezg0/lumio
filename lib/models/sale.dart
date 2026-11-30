@@ -1,6 +1,7 @@
 enum PaymentMethod {
   cash('Cash'),
   kaspiQr('Kaspi QR'),
+  kaspiShop('Kaspi Shop'),
   card('Card'),
   transfer('Transfer'),
   postPay('Post-pay');
@@ -188,6 +189,9 @@ class Sale {
     this.returnedMoneyTotal = 0,
     this.refundNote = '',
     this.returnReason = '',
+    this.externalOrderId = '',
+    this.externalOrderCode = '',
+    this.externalOrderStatus = '',
     this.archivedAt,
     this.trashedAt,
     required this.createdAt,
@@ -213,9 +217,16 @@ class Sale {
   final double returnedMoneyTotal;
   final String refundNote;
   final String returnReason;
+  final String externalOrderId;
+  final String externalOrderCode;
+  final String externalOrderStatus;
   final DateTime? archivedAt;
   final DateTime? trashedAt;
   final DateTime createdAt;
+
+  bool get isKaspiOrder =>
+      externalOrderId.startsWith('kaspi_') ||
+      paymentMethod == PaymentMethod.kaspiShop;
 
   bool get isArchived => archivedAt != null && trashedAt == null;
   bool get isTrashed => trashedAt != null;
@@ -294,6 +305,9 @@ class Sale {
     double? returnedMoneyTotal,
     String? refundNote,
     String? returnReason,
+    String? externalOrderId,
+    String? externalOrderCode,
+    String? externalOrderStatus,
     DateTime? archivedAt,
     bool clearArchivedAt = false,
     DateTime? trashedAt,
@@ -323,6 +337,9 @@ class Sale {
       returnedMoneyTotal: returnedMoneyTotal ?? this.returnedMoneyTotal,
       refundNote: refundNote ?? this.refundNote,
       returnReason: returnReason ?? this.returnReason,
+      externalOrderId: externalOrderId ?? this.externalOrderId,
+      externalOrderCode: externalOrderCode ?? this.externalOrderCode,
+      externalOrderStatus: externalOrderStatus ?? this.externalOrderStatus,
       archivedAt: clearArchivedAt ? null : (archivedAt ?? this.archivedAt),
       trashedAt: clearTrashedAt ? null : (trashedAt ?? this.trashedAt),
       createdAt: createdAt ?? this.createdAt,
@@ -354,6 +371,10 @@ class Sale {
       if (returnedMoneyTotal > 0) 'returnedMoneyTotal': returnedMoneyTotal,
       if (refundNote.isNotEmpty) 'refundNote': refundNote,
       if (returnReason.isNotEmpty) 'returnReason': returnReason,
+      if (externalOrderId.isNotEmpty) 'externalOrderId': externalOrderId,
+      if (externalOrderCode.isNotEmpty) 'externalOrderCode': externalOrderCode,
+      if (externalOrderStatus.isNotEmpty)
+        'externalOrderStatus': externalOrderStatus,
       'archivedAt': archivedAt?.toIso8601String(),
       'trashedAt': trashedAt?.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
@@ -402,6 +423,9 @@ class Sale {
           (json['returnedMoneyTotal'] as num?)?.toDouble() ?? 0,
       refundNote: (json['refundNote'] as String?) ?? '',
       returnReason: (json['returnReason'] as String?) ?? '',
+      externalOrderId: (json['externalOrderId'] as String?) ?? '',
+      externalOrderCode: (json['externalOrderCode'] as String?) ?? '',
+      externalOrderStatus: (json['externalOrderStatus'] as String?) ?? '',
       archivedAt: archivedRaw != null ? DateTime.tryParse(archivedRaw) : null,
       trashedAt: trashedRaw != null ? DateTime.tryParse(trashedRaw) : null,
       createdAt: DateTime.parse(json['createdAt'] as String),
@@ -445,6 +469,68 @@ class HeldSale {
             entry.key: (entry.value as num).toDouble(),
       },
       createdAt: DateTime.parse(json['createdAt'] as String),
+    );
+  }
+}
+
+class ApprovalReserve {
+  const ApprovalReserve({
+    required this.id,
+    required this.customerName,
+    this.customerPhone = '',
+    required this.returnBy,
+    required this.items,
+    this.note = '',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String customerName;
+  final String customerPhone;
+  final DateTime returnBy;
+  final List<SaleItem> items;
+  final String note;
+  final DateTime createdAt;
+
+  double get totalUnits => items.fold(0.0, (sum, i) => sum + i.quantity);
+
+  double get totalAmount => items.fold(0.0, (sum, i) => sum + i.lineTotal);
+
+  bool isOverdue({DateTime? now}) => (now ?? DateTime.now()).isAfter(returnBy);
+
+  bool isDueToday({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final endOfToday = DateTime(ref.year, ref.month, ref.day, 23, 59, 59);
+    return !returnBy.isAfter(endOfToday);
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'customerName': customerName,
+      if (customerPhone.isNotEmpty) 'customerPhone': customerPhone,
+      'returnBy': returnBy.toIso8601String(),
+      'items': items.map((i) => i.toJson()).toList(),
+      if (note.isNotEmpty) 'note': note,
+      'createdAt': createdAt.toIso8601String(),
+    };
+  }
+
+  factory ApprovalReserve.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    return ApprovalReserve(
+      id: (json['id'] as String?) ?? '',
+      customerName: (json['customerName'] as String?) ?? '',
+      customerPhone: (json['customerPhone'] as String?) ?? '',
+      returnBy: DateTime.tryParse((json['returnBy'] as String?) ?? '') ??
+          DateTime.now(),
+      items: rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(SaleItem.fromJson)
+          .toList(),
+      note: (json['note'] as String?) ?? '',
+      createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
+          DateTime.now(),
     );
   }
 }

@@ -3260,6 +3260,188 @@ void main() {
       expect(expAdvices.last.severity, AdviceSeverity.warning);
     },
   );
+
+  test(
+    'foreign-currency stock-in links purchaseCurrency/rate, repriceProductsByExchangeRate updates prices, queues price tags, and persists',
+    () async {
+      final dbFile = File('${tempDir.path}/currency_reprice_shop_data.json');
+      final storage1 = JsonFileInventoryStorage(filePath: dbFile.path);
+      final ctrl = ShopController(storage: storage1);
+      await ctrl.initialize();
+
+      final p = await ctrl.addProduct(
+        name: 'Смеситель латунный',
+        category: 'Сантехника',
+        costPrice: 4500,
+        sellPrice: 7000,
+        stock: 0,
+      );
+
+      // Receive 10 units in USD at rate 480 (unitCost = 4800 -> foreignCost = 10 USD)
+      await ctrl.receiveStock(
+        supplierName: 'Китай Опт',
+        currencyCode: 'USD',
+        exchangeRate: 480,
+        items: [
+          StockInItem(
+            productId: p.id,
+            productName: p.name,
+            quantity: 10,
+            unitCost: 4800,
+          ),
+        ],
+      );
+
+      final linked = ctrl.findProductById(p.id)!;
+      expect(linked.hasForeignCost, isTrue);
+      expect(linked.purchaseCurrency, 'USD');
+      expect(linked.purchaseExchangeRate, 480);
+      expect(linked.purchaseForeignCost, closeTo(10.0, 0.001));
+      expect(linked.costAtExchangeRate(520), closeTo(5200, 0.01));
+
+      // Reprice when USD jumps from 480 to 520
+      final count = await ctrl.repriceProductsByExchangeRate(
+        updates: [
+          (
+            productId: p.id,
+            newCostPrice: 5200.0,
+            newSellPrice: 7600.0,
+            newWholesalePrice: null,
+            purchaseCurrency: 'USD',
+            purchaseExchangeRate: 520.0,
+            purchaseForeignCost: 10.0,
+          ),
+        ],
+      );
+      expect(count, 1);
+      expect(ctrl.priceTagQueue, contains(p.id));
+      expect(ctrl.productChanges.first.source, 'reprice');
+
+      // Reload from disk and verify new prices & rate persist
+      final reloaded = ShopController(
+        storage: JsonFileInventoryStorage(filePath: dbFile.path),
+      );
+      await reloaded.initialize();
+      final reloadedProd = reloaded.findProductById(p.id)!;
+      expect(reloadedProd.costPrice, 5200);
+      expect(reloadedProd.sellPrice, 7600);
+      expect(reloadedProd.purchaseCurrency, 'USD');
+      expect(reloadedProd.purchaseExchangeRate, 520);
+      expect(reloadedProd.purchaseForeignCost, closeTo(10.0, 0.001));
+      expect(reloaded.priceTagQueue, contains(p.id));
+    },
+  );
+
+  test(
+    'approval reserves temporarily deduct stock, persist across restarts, support full return and partial checkout settlement',
+    () async {
+      final dbFile = File('${tempDir.path}/approval_reserve_shop_data.json');
+      final storage1 = JsonFileInventoryStorage(filePath: dbFile.path);
+      final ctrl = ShopController(storage: storage1);
+      await ctrl.initialize();
+
+      final p1 = await ctrl.addProduct(
+        name: 'Смеситель 1',
+        category: 'Сантехника',
+        costPrice: 3000,
+        sellPrice: 5000,
+        stock: 10,
+      );
+      final p2 = await ctrl.addProduct(
+        name: 'Смеситель 2',
+        category: 'Сантехника',
+        costPrice: 3500,
+        sellPrice: 6000,
+        stock: 10,
+      );
+
+      // Master takes 1 of p1 and 2 of p2 on approval until 18:00 today
+      ctrl.setCartQuantity(p1.id, 1);
+      ctrl.setCartQuantity(p2.id, 2);
+      final now = DateTime.now();
+      final returnBy = DateTime(now.year, now.month, now.day, 18, 0);
+
+      final reserve = await ctrl.reserveCartForApproval(
+        customerName: 'Мастер Руслан',
+        customerPhone: '8 701 777 88 99',
+        returnBy: returnBy,
+        note: 'Примерит у заказчика',
+      );
+      expect(reserve, isNotNull);
+      expect(ctrl.cartLines, isEmpty);
+      expect(ctrl.findProductById(p1.id)!.stock, 9);
+      expect(ctrl.findProductById(p2.id)!.stock, 8);
+      expect(ctrl.dueOrOverdueReserves(now: now).length, 1);
+
+      // Reload from disk -> reserve & normalized customer phone persist
+      final reloaded = ShopController(
+        storage: JsonFileInventoryStorage(filePath: dbFile.path),
+      );
+      await reloaded.initialize();
+      expect(reloaded.approvalReserves.length, 1);
+      expect(reloaded.approvalReserves.first.customerPhone, '+77017778899');
+      expect(reloaded.findProductById(p1.id)!.stock, 9);
+      expect(reloaded.findProductById(p2.id)!.stock, 8);
+
+      // Client keeps 1 unit of p2 and returns p1 + 1 unit of p2, then completes sale
+      await reloaded.settleApprovalReserveToCart(
+        reserve!.id,
+        keptQuantities: {p1.id: 0, p2.id: 1},
+      );
+      expect(reloaded.approvalReserves, isEmpty);
+      expect(reloaded.findProductById(p1.id)!.stock, 10);
+      expect(reloaded.findProductById(p2.id)!.stock, 10);
+      expect(reloaded.cartQuantityFor(p2.id), 1);
+
+      final sale = await reloaded.completeSale(customerName: 'Мастер Руслан');
+      expect(sale, isNotNull);
+      expect(reloaded.findProductById(p1.id)!.stock, 10);
+      expect(reloaded.findProductById(p2.id)!.stock, 9);
+
+      // Test full return of another reserve
+      reloaded.setCartQuantity(p1.id, 2);
+      final res2 = await reloaded.reserveCartForApproval(
+        customerName: 'Сергей',
+        returnBy: returnBy,
+      );
+      expect(reloaded.findProductById(p1.id)!.stock, 8);
+      await reloaded.returnAllApprovalReserve(res2!.id);
+      expect(reloaded.findProductById(p1.id)!.stock, 10);
+      expect(reloaded.approvalReserves, isEmpty);
+    },
+  );
+
+  test(
+    'ownerWithdrawal expense category is excluded from business expenses and net profit while tracked separately and persisted',
+    () async {
+      final dbFile = File('${tempDir.path}/owner_withdrawal_shop_data.json');
+      final storage1 = JsonFileInventoryStorage(filePath: dbFile.path);
+      final ctrl = ShopController(storage: storage1);
+      await ctrl.initialize();
+
+      await ctrl.addExpense(
+        title: 'Аренда',
+        category: ExpenseCategory.rent,
+        amount: 20000,
+      );
+      await ctrl.addExpense(
+        title: 'Обед и бензин',
+        category: ExpenseCategory.ownerWithdrawal,
+        amount: 5000,
+      );
+
+      expect(ctrl.totalExpensesFor(SalesDateFilter.all), 20000);
+      expect(ctrl.totalOwnerWithdrawalsFor(SalesDateFilter.all), 5000);
+      expect(ctrl.expenses.first.isOwnerWithdrawal, isTrue);
+
+      final reloaded = ShopController(
+        storage: JsonFileInventoryStorage(filePath: dbFile.path),
+      );
+      await reloaded.initialize();
+      expect(reloaded.totalExpensesFor(SalesDateFilter.all), 20000);
+      expect(reloaded.totalOwnerWithdrawalsFor(SalesDateFilter.all), 5000);
+    },
+  );
 }
 
 class _LazyStartupStorage extends InMemoryInventoryStorage {

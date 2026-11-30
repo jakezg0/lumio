@@ -331,217 +331,262 @@ class _StocktakeSheetState extends State<StocktakeSheet> {
                   ),
               ],
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    decoration: InputDecoration(
-                      hintText: strings.searchGoodsHint,
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_searchQuery.isNotEmpty)
-                            IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                              icon: const Icon(Icons.clear),
-                            ),
-                          VoiceSearchButton(
-                            strings: strings,
-                            language: widget.controller.language,
-                            onResult: (text) {
-                              _searchController.text = text;
-                              _searchController.selection =
-                                  TextSelection.collapsed(offset: text.length);
-                              setState(() => _searchQuery = text);
-                            },
-                          ),
-                        ],
-                      ),
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  tooltip: strings.scanBarcodeTitle,
-                  onPressed: _scanBarcode,
-                  icon: const Icon(Icons.qr_code_scanner),
-                ),
-              ],
-            ),
-            if (_scanFeedback != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: _scanError
-                      ? theme.colorScheme.errorContainer
-                      : theme.colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  _scanFeedback!,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: _scanError
-                        ? theme.colorScheme.onErrorContainer
-                        : theme.colorScheme.onPrimaryContainer,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 6),
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () =>
-                  setState(() => _filtersExpanded = !_filtersExpanded),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.tune, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        filterSummary,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      _filtersExpanded
-                          ? Icons.expand_less
-                          : Icons.expand_more,
-                      size: 20,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 180),
-              child: !_filtersExpanded
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              FilterChip(
-                                visualDensity: VisualDensity.compact,
-                                avatar: const Icon(Icons.restart_alt, size: 18),
-                                label: Text(strings.countFromZeroLabel),
-                                selected: _countFromZero,
-                                onSelected: _toggleCountFromZero,
-                              ),
-                              FilterChip(
-                                visualDensity: VisualDensity.compact,
-                                label: Text(
-                                  strings.discrepanciesOnlyFilter(changedCount),
-                                ),
-                                selected: _discrepanciesOnly,
-                                onSelected: (v) => setState(() {
-                                  _discrepanciesOnly = v;
-                                  if (v) _uncountedOnly = false;
-                                }),
-                              ),
-                              if (_countFromZero)
-                                FilterChip(
-                                  visualDensity: VisualDensity.compact,
-                                  label: Text(
-                                    strings.uncountedOnlyFilter(
-                                      uncountedInScope,
-                                    ),
-                                  ),
-                                  selected: _uncountedOnly,
-                                  onSelected: (v) => setState(() {
-                                    _uncountedOnly = v;
-                                    if (v) _discrepanciesOnly = false;
-                                  }),
-                                ),
-                            ],
-                          ),
-                          if (categories.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              height: 40,
-                              child: ListView(
-                                scrollDirection: Axis.horizontal,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: ChoiceChip(
-                                      visualDensity: VisualDensity.compact,
-                                      label: Text(
-                                        '${strings.allCategory} (${allProducts.length})',
-                                      ),
-                                      selected: _selectedCategory == null,
-                                      onSelected: (_) {
-                                        setState(
-                                          () => _selectedCategory = null,
-                                        );
-                                        _persistDraft();
-                                      },
-                                    ),
-                                  ),
-                                  for (final cat in categories)
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: ChoiceChip(
-                                        visualDensity: VisualDensity.compact,
-                                        label: Text(
-                                          '$cat (${categoryCounts[cat] ?? 0})',
-                                        ),
-                                        selected: _selectedCategory == cat,
-                                        onSelected: (_) {
-                                          setState(
-                                            () => _selectedCategory = cat,
-                                          );
-                                          _persistDraft();
-                                        },
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-            ),
             const SizedBox(height: 8),
             Expanded(
-              child: products.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: Text(strings.noGoodsMatch)),
+              child: CustomScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _searchController,
+                                onChanged: (v) =>
+                                    setState(() => _searchQuery = v),
+                                decoration: InputDecoration(
+                                  hintText: strings.searchGoodsHint,
+                                  prefixIcon: const Icon(Icons.search),
+                                  suffixIcon: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (_searchQuery.isNotEmpty)
+                                        IconButton(
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                          icon: const Icon(Icons.clear),
+                                        ),
+                                      VoiceSearchButton(
+                                        strings: strings,
+                                        language: widget.controller.language,
+                                        onResult: (text) {
+                                          _searchController.text = text;
+                                          _searchController.selection =
+                                              TextSelection.collapsed(
+                                            offset: text.length,
+                                          );
+                                          setState(() => _searchQuery = text);
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton.filledTonal(
+                              tooltip: strings.scanBarcodeTitle,
+                              onPressed: _scanBarcode,
+                              icon: const Icon(Icons.qr_code_scanner),
+                            ),
+                          ],
+                        ),
+                        if (_scanFeedback != null) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _scanError
+                                  ? theme.colorScheme.errorContainer
+                                  : theme.colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              _scanFeedback!,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: _scanError
+                                    ? theme.colorScheme.onErrorContainer
+                                    : theme.colorScheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => setState(
+                            () => _filtersExpanded = !_filtersExpanded,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.tune, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    filterSummary,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  _filtersExpanded
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          child: !_filtersExpanded
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        children: [
+                                          FilterChip(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            avatar: const Icon(
+                                              Icons.restart_alt,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              strings.countFromZeroLabel,
+                                            ),
+                                            selected: _countFromZero,
+                                            onSelected: _toggleCountFromZero,
+                                          ),
+                                          FilterChip(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            label: Text(
+                                              strings.discrepanciesOnlyFilter(
+                                                changedCount,
+                                              ),
+                                            ),
+                                            selected: _discrepanciesOnly,
+                                            onSelected: (v) => setState(() {
+                                              _discrepanciesOnly = v;
+                                              if (v) _uncountedOnly = false;
+                                            }),
+                                          ),
+                                          if (_countFromZero)
+                                            FilterChip(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              label: Text(
+                                                strings.uncountedOnlyFilter(
+                                                  uncountedInScope,
+                                                ),
+                                              ),
+                                              selected: _uncountedOnly,
+                                              onSelected: (v) => setState(() {
+                                                _uncountedOnly = v;
+                                                if (v) {
+                                                  _discrepanciesOnly = false;
+                                                }
+                                              }),
+                                            ),
+                                        ],
+                                      ),
+                                      if (categories.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        SizedBox(
+                                          height: 40,
+                                          child: ListView(
+                                            scrollDirection: Axis.horizontal,
+                                            children: [
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  right: 8,
+                                                ),
+                                                child: ChoiceChip(
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                  label: Text(
+                                                    '${strings.allCategory} (${allProducts.length})',
+                                                  ),
+                                                  selected:
+                                                      _selectedCategory == null,
+                                                  onSelected: (_) {
+                                                    setState(
+                                                      () => _selectedCategory =
+                                                          null,
+                                                    );
+                                                    _persistDraft();
+                                                  },
+                                                ),
+                                              ),
+                                              for (final cat in categories)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    right: 8,
+                                                  ),
+                                                  child: ChoiceChip(
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    label: Text(
+                                                      '$cat (${categoryCounts[cat] ?? 0})',
+                                                    ),
+                                                    selected:
+                                                        _selectedCategory ==
+                                                            cat,
+                                                    onSelected: (_) {
+                                                      setState(
+                                                        () =>
+                                                            _selectedCategory =
+                                                                cat,
+                                                      );
+                                                      _persistDraft();
+                                                    },
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                  if (products.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: Text(strings.noGoodsMatch)),
+                      ),
                     )
-                  : ListView.separated(
+                  else
+                    SliverList.separated(
                       itemCount: products.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
@@ -654,48 +699,53 @@ class _StocktakeSheetState extends State<StocktakeSheet> {
                         );
                       },
                     ),
-            ),
-            if (changedCount > 0) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: diffCostSum < 0
-                      ? theme.colorScheme.errorContainer
-                      : theme.colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.discrepancySummaryLabel(changedCount),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: diffCostSum < 0
-                            ? theme.colorScheme.onErrorContainer
-                            : theme.colorScheme.onSecondaryContainer,
+                  if (changedCount > 0)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: diffCostSum < 0
+                                ? theme.colorScheme.errorContainer
+                                : theme.colorScheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                strings.discrepancySummaryLabel(changedCount),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: diffCostSum < 0
+                                      ? theme.colorScheme.onErrorContainer
+                                      : theme.colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${strings.costBasisLabel}: ${diffCostSum > 0 ? '+' : ''}${formatMoney(diffCostSum, currency)}  •  '
+                                '${strings.sellValueLabel}: ${diffSellSum > 0 ? '+' : ''}${formatMoney(diffSellSum, currency)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: diffCostSum < 0
+                                      ? theme.colorScheme.onErrorContainer
+                                      : theme.colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${strings.costBasisLabel}: ${diffCostSum > 0 ? '+' : ''}${formatMoney(diffCostSum, currency)}  •  '
-                      '${strings.sellValueLabel}: ${diffSellSum > 0 ? '+' : ''}${formatMoney(diffSellSum, currency)}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: diffCostSum < 0
-                            ? theme.colorScheme.onErrorContainer
-                            : theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
-            ],
-            const SizedBox(height: 12),
+            ),
+            const SizedBox(height: 10),
             FilledButton(
               onPressed: allProducts.isEmpty ? null : _apply,
               child: Text(

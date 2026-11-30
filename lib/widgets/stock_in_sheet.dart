@@ -766,314 +766,368 @@ class _StockInSheetState extends State<StockInSheet> {
             ],
           ),
           const SizedBox(height: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => setState(() => _detailsExpanded = !_detailsExpanded),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.tune, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '$supplierSummary • $rateSummary',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+          Expanded(
+            child: CustomScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setState(
+                          () => _detailsExpanded = !_detailsExpanded,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.tune, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '$supplierSummary • $rateSummary',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              Icon(
+                                _detailsExpanded
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  Icon(
-                    _detailsExpanded
-                        ? Icons.expand_less
-                        : Icons.expand_more,
-                    size: 20,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            child: !_detailsExpanded
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: _supplierController,
-                          onChanged: (_) {
-                            setState(() {});
-                            _persistDraft();
-                          },
-                          decoration: InputDecoration(
-                            labelText: strings.supplierNameHint,
-                            border: const OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _supplierPhoneController,
-                          keyboardType: TextInputType.phone,
-                          onChanged: (_) => _persistDraft(),
-                          decoration: InputDecoration(
-                            labelText: strings.supplierPhoneOptionalHint,
-                            prefixIcon: const Icon(Icons.phone_outlined, size: 18),
-                            border: const OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                        if (recentSuppliers.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          SizedBox(
-                            height: 36,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: recentSuppliers.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 6),
-                              itemBuilder: (_, idx) {
-                                final s = recentSuppliers[idx];
-                                return ActionChip(
-                                  visualDensity: VisualDensity.compact,
-                                  label: Text(s),
-                                  onPressed: () {
-                                    _supplierController.text = s;
-                                    setState(() {});
-                                    _persistDraft();
-                                  },
-                                );
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 180),
+                        child: !_detailsExpanded
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    TextField(
+                                      controller: _supplierController,
+                                      onChanged: (_) {
+                                        setState(() {});
+                                        _persistDraft();
+                                      },
+                                      decoration: InputDecoration(
+                                        labelText: strings.supplierNameHint,
+                                        border: const OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    TextField(
+                                      controller: _supplierPhoneController,
+                                      keyboardType: TextInputType.phone,
+                                      onChanged: (_) => _persistDraft(),
+                                      decoration: InputDecoration(
+                                        labelText:
+                                            strings.supplierPhoneOptionalHint,
+                                        prefixIcon: const Icon(
+                                          Icons.phone_outlined,
+                                          size: 18,
+                                        ),
+                                        border: const OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                    if (recentSuppliers.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      SizedBox(
+                                        height: 36,
+                                        child: ListView.separated(
+                                          scrollDirection: Axis.horizontal,
+                                          itemCount: recentSuppliers.length,
+                                          separatorBuilder: (_, _) =>
+                                              const SizedBox(width: 6),
+                                          itemBuilder: (_, idx) {
+                                            final s = recentSuppliers[idx];
+                                            return ActionChip(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              label: Text(s),
+                                              onPressed: () {
+                                                _supplierController.text = s;
+                                                setState(() {});
+                                                _persistDraft();
+                                              },
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 110,
+                                          child:
+                                              DropdownButtonFormField<String>(
+                                            initialValue: _rateCurrency,
+                                            isDense: true,
+                                            decoration: InputDecoration(
+                                              labelText: strings.currencyLabel,
+                                              border:
+                                                  const OutlineInputBorder(),
+                                              contentPadding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 10,
+                                              ),
+                                            ),
+                                            items: [
+                                              for (final code
+                                                  in _rateCurrencies)
+                                                DropdownMenuItem(
+                                                  value: code,
+                                                  child: Text(code),
+                                                ),
+                                            ],
+                                            onChanged: (v) {
+                                              if (v == null) return;
+                                              setState(() => _rateCurrency = v);
+                                              _persistDraft();
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _rateController,
+                                            keyboardType: const TextInputType
+                                                .numberWithOptions(
+                                              decimal: true,
+                                            ),
+                                            onTap: () =>
+                                                selectAllText(_rateController),
+                                            onChanged: (_) => _persistDraft(),
+                                            decoration: InputDecoration(
+                                              labelText:
+                                                  strings.stockInRateHint,
+                                              hintText: '1 $_rateCurrency = ...',
+                                              border:
+                                                  const OutlineInputBorder(),
+                                              isDense: true,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    CheckboxListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      visualDensity: VisualDensity.compact,
+                                      value: _recordAsExpense,
+                                      onChanged: (v) {
+                                        setState(
+                                          () => _recordAsExpense = v ?? true,
+                                        );
+                                        _persistDraft();
+                                      },
+                                      title: Text(strings.recordAsExpenseLabel),
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: (v) =>
+                                  setState(() => _searchQuery = v),
+                              onSubmitted: (raw) {
+                                final clean = raw.trim();
+                                if (clean.isEmpty) return;
+                                final res = _handleContinuousScan(clean);
+                                if (res.found) {
+                                  HapticFeedback.mediumImpact();
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                }
                               },
+                              decoration: InputDecoration(
+                                hintText: strings.searchGoodsHint,
+                                prefixIcon: const Icon(Icons.search),
+                                suffixIcon: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_searchQuery.isNotEmpty)
+                                      IconButton(
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() => _searchQuery = '');
+                                        },
+                                        icon: const Icon(Icons.clear),
+                                      ),
+                                    VoiceSearchButton(
+                                      strings: strings,
+                                      language: widget.controller.language,
+                                      onResult: (text) {
+                                        _searchController.text = text;
+                                        _searchController.selection =
+                                            TextSelection.collapsed(
+                                          offset: text.length,
+                                        );
+                                        setState(() => _searchQuery = text);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                border: const OutlineInputBorder(),
+                                isDense: true,
+                              ),
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                            tooltip: strings.scanBarcodeTitle,
+                            onPressed: _scanBarcode,
+                            icon: const Icon(Icons.qr_code_scanner),
                           ),
                         ],
+                      ),
+                      if (_scanFeedback != null) ...[
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: 110,
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _rateCurrency,
-                                isDense: true,
-                                decoration: InputDecoration(
-                                  labelText: strings.currencyLabel,
-                                  border: const OutlineInputBorder(),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 10,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _scanError
+                                ? Theme.of(context).colorScheme.errorContainer
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _scanFeedback!,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: _scanError
+                                        ? Theme.of(context)
+                                            .colorScheme
+                                            .onErrorContainer
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .onPrimaryContainer,
                                   ),
                                 ),
-                                items: [
-                                  for (final code in _rateCurrencies)
-                                    DropdownMenuItem(
-                                      value: code,
-                                      child: Text(code),
-                                    ),
-                                ],
-                                onChanged: (v) {
-                                  if (v == null) return;
-                                  setState(() => _rateCurrency = v);
-                                  _persistDraft();
-                                },
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: _rateController,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                  decimal: true,
+                              if (_scanError && _notFoundSku != null) ...[
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    final sku = _notFoundSku!;
+                                    final linked = await showAttachBarcodeSheet(
+                                      context,
+                                      controller: widget.controller,
+                                      barcode: sku,
+                                    );
+                                    if (linked != null && mounted) {
+                                      _handleContinuousScan(sku);
+                                    }
+                                  },
+                                  icon: const Icon(Icons.link, size: 18),
+                                  label: Text(
+                                    strings.attachBarcodeToExistingBtn,
+                                  ),
                                 ),
-                                onTap: () => selectAllText(_rateController),
-                                onChanged: (_) => _persistDraft(),
-                                decoration: InputDecoration(
-                                  labelText: strings.stockInRateHint,
-                                  hintText: '1 $_rateCurrency = ...',
-                                  border: const OutlineInputBorder(),
-                                  isDense: true,
+                                TextButton.icon(
+                                  onPressed: () => _createProductFromStockIn(
+                                    initialSku: _notFoundSku,
+                                  ),
+                                  icon: const Icon(Icons.add, size: 18),
+                                  label: Text(strings.addProductBtn),
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                          value: _recordAsExpense,
-                          onChanged: (v) {
-                            setState(() => _recordAsExpense = v ?? true);
-                            _persistDraft();
-                          },
-                          title: Text(strings.recordAsExpenseLabel),
-                          controlAffinity: ListTileControlAffinity.leading,
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (v) => setState(() => _searchQuery = v),
-                  onSubmitted: (raw) {
-                    final clean = raw.trim();
-                    if (clean.isEmpty) return;
-                    final res = _handleContinuousScan(clean);
-                    if (res.found) {
-                      HapticFeedback.mediumImpact();
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    }
-                  },
-                  decoration: InputDecoration(
-                    hintText: strings.searchGoodsHint,
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_searchQuery.isNotEmpty)
-                          IconButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                            icon: const Icon(Icons.clear),
+                              ],
+                            ],
                           ),
-                        VoiceSearchButton(
-                          strings: strings,
-                          language: widget.controller.language,
-                          onResult: (text) {
-                            _searchController.text = text;
-                            _searchController.selection =
-                                TextSelection.collapsed(offset: text.length);
-                            setState(() => _searchQuery = text);
-                          },
                         ),
                       ],
-                    ),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
+                      if (addedItemsCount > 0 || _addedOnly)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6, bottom: 4),
+                            child: FilterChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                strings.addedOnlyFilter(addedItemsCount),
+                              ),
+                              selected: _addedOnly,
+                              onSelected: (v) => setState(() => _addedOnly = v),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: strings.scanBarcodeTitle,
-                onPressed: _scanBarcode,
-                icon: const Icon(Icons.qr_code_scanner),
-              ),
-            ],
-          ),
-          if (_scanFeedback != null) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: _scanError
-                    ? Theme.of(context).colorScheme.errorContainer
-                    : Theme.of(context).colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _scanFeedback!,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: _scanError
-                            ? Theme.of(context).colorScheme.onErrorContainer
-                            : Theme.of(context).colorScheme.onPrimaryContainer,
+                if (products.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            strings.noGoodsMatch,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              final raw = _searchController.text.trim();
+                              final isBarcode = raw.length >= 6 &&
+                                  raw.runes.every((c) => c >= 48 && c <= 57);
+                              _createProductFromStockIn(
+                                initialSku: isBarcode ? raw : null,
+                                initialName:
+                                    isBarcode || raw.isEmpty ? null : raw,
+                              );
+                            },
+                            icon: const Icon(Icons.add),
+                            label: Text(strings.addNewGood),
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                  if (_scanError && _notFoundSku != null) ...[
-                    TextButton.icon(
-                      onPressed: () async {
-                        final sku = _notFoundSku!;
-                        final linked = await showAttachBarcodeSheet(
-                          context,
-                          controller: widget.controller,
-                          barcode: sku,
-                        );
-                        if (linked != null && mounted) {
-                          _handleContinuousScan(sku);
-                        }
-                      },
-                      icon: const Icon(Icons.link, size: 18),
-                      label: Text(strings.attachBarcodeToExistingBtn),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _createProductFromStockIn(
-                        initialSku: _notFoundSku,
-                      ),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: Text(strings.addProductBtn),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-          if (addedItemsCount > 0 || _addedOnly)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 4),
-                child: FilterChip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text(strings.addedOnlyFilter(addedItemsCount)),
-                  selected: _addedOnly,
-                  onSelected: (v) => setState(() => _addedOnly = v),
-                ),
-              ),
-            ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: products.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          strings.noGoodsMatch,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 10),
-                        FilledButton.tonalIcon(
-                          onPressed: () {
-                            final raw = _searchController.text.trim();
-                            final isBarcode = raw.length >= 6 &&
-                                raw.runes.every((c) => c >= 48 && c <= 57);
-                            _createProductFromStockIn(
-                              initialSku: isBarcode ? raw : null,
-                              initialName: isBarcode || raw.isEmpty ? null : raw,
-                            );
-                          },
-                          icon: const Icon(Icons.add),
-                          label: Text(strings.addNewGood),
-                        ),
-                      ],
                     ),
                   )
-                : ListView.separated(
-              itemCount: products.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, index) {
+                else
+                  SliverList.separated(
+                    itemCount: products.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
                 final p = products[index];
                 final qty = _quantities[p.id] ?? 0;
                 final unitCost = _unitCosts[p.id] ?? p.costPrice;
@@ -1552,50 +1606,108 @@ class _StockInSheetState extends State<StockInSheet> {
                 );
               },
             ),
-          ),
-          if (totalUnits > 0) ...[
-            const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: false,
-                  icon: const Icon(Icons.check_circle_outline, size: 18),
-                  label: Text(strings.paidBadge),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: const Icon(Icons.schedule_outlined, size: 18),
-                  label: Text(strings.supplierDebtModeLabel),
-                ),
+                if (totalUnits > 0)
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 8),
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: [
+                            ButtonSegment(
+                              value: false,
+                              icon: const Icon(
+                                Icons.check_circle_outline,
+                                size: 18,
+                              ),
+                              label: Text(strings.paidBadge),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              icon: const Icon(
+                                Icons.schedule_outlined,
+                                size: 18,
+                              ),
+                              label: Text(strings.supplierDebtModeLabel),
+                            ),
+                          ],
+                          selected: {_isCredit},
+                          onSelectionChanged: (sel) {
+                            final nextCredit = sel.first;
+                            setState(() {
+                              _isCredit = nextCredit;
+                              _recordAsExpense = !nextCredit;
+                            });
+                            _persistDraft();
+                          },
+                        ),
+                        if (_isCredit) ...[
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _paidNowController,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            onTap: () => selectAllText(_paidNowController),
+                            onChanged: (_) => _persistDraft(),
+                            decoration: InputDecoration(
+                              labelText: strings.paidNowOptional,
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _shareInvoiceWhatsApp,
+                                icon: const Icon(Icons.share, size: 18),
+                                label: const Text('WhatsApp'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                onPressed: _shareInvoicePdf,
+                                icon: const Icon(
+                                  Icons.picture_as_pdf_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('PDF'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_hasAnyDiscrepancy) ...[
+                          const SizedBox(height: 8),
+                          FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.errorContainer,
+                              foregroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                            ),
+                            onPressed: _shareSupplierClaimWhatsApp,
+                            icon: const Icon(
+                              Icons.report_problem_outlined,
+                              size: 18,
+                            ),
+                            label: Text(strings.sendClaimWhatsAppBtn),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
               ],
-              selected: {_isCredit},
-              onSelectionChanged: (sel) {
-                final nextCredit = sel.first;
-                setState(() {
-                  _isCredit = nextCredit;
-                  _recordAsExpense = !nextCredit;
-                });
-                _persistDraft();
-              },
             ),
-            if (_isCredit) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _paidNowController,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                onTap: () => selectAllText(_paidNowController),
-                onChanged: (_) => _persistDraft(),
-                decoration: InputDecoration(
-                  labelText: strings.paidNowOptional,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ],
-          ],
-          const SizedBox(height: 10),
+          ),
+          const SizedBox(height: 8),
           FilledButton(
             onPressed: totalUnits > 0 ? _submit : null,
             child: Text(
@@ -1604,40 +1716,6 @@ class _StockInSheetState extends State<StockInSheet> {
                   : strings.receiveStockAction,
             ),
           ),
-          if (totalUnits > 0) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _shareInvoiceWhatsApp,
-                    icon: const Icon(Icons.share, size: 18),
-                    label: const Text('WhatsApp'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: _shareInvoicePdf,
-                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                    label: const Text('PDF'),
-                  ),
-                ),
-              ],
-            ),
-            if (_hasAnyDiscrepancy) ...[
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.errorContainer,
-                  foregroundColor: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-                onPressed: _shareSupplierClaimWhatsApp,
-                icon: const Icon(Icons.report_problem_outlined, size: 18),
-                label: Text(strings.sendClaimWhatsAppBtn),
-              ),
-            ],
-          ],
           ],
         ),
       ),

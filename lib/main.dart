@@ -90,6 +90,7 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
         _maybeShowExternalBackupReminder();
       });
       _controller.syncFromSheetInBackground();
+      _controller.syncKaspiOrdersInBackground();
     } else if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive) &&
         _controller.isLoaded) {
@@ -136,62 +137,67 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
             size: 32,
           ),
           title: Text(strings.negativeStockReminderTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Theme.of(ctx).colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  strings.reminderCountOfFive(shownNumber, 5),
-                  style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(ctx).colorScheme.onErrorContainer,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(strings.negativeStockReminderBody),
-              const SizedBox(height: 10),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 200),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final item in reminders)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item.product.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${item.product.stock}',
-                                style: TextStyle(
-                                  color: Theme.of(ctx).colorScheme.error,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    strings.reminderCountOfFive(shownNumber, 5),
+                    style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onErrorContainer,
+                          fontWeight: FontWeight.w700,
                         ),
-                    ],
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Text(strings.negativeStockReminderBody),
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 200),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final item in reminders)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item.product.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${item.product.stock}',
+                                  style: TextStyle(
+                                    color: Theme.of(ctx).colorScheme.error,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -241,21 +247,23 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
             size: 32,
           ),
           title: Text(strings.externalBackupReminderTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(strings.externalBackupReminderBody),
-              if (lastDt != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  strings.lastExternalBackupLabel(formatDateTime(lastDt)),
-                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                      ),
-                ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(strings.externalBackupReminderBody),
+                if (lastDt != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    strings.lastExternalBackupLabel(formatDateTime(lastDt)),
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -333,7 +341,22 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
 
           return Scaffold(
             resizeToAvoidBottomInset: false,
-            body: screens[safeIndex],
+            body: Builder(
+              builder: (context) {
+                final mq = MediaQuery.of(context);
+                final navBarHeight = 80.0 + mq.viewPadding.bottom;
+                final adjustedBottomInset =
+                    (mq.viewInsets.bottom - navBarHeight)
+                        .clamp(0.0, double.infinity);
+                return MediaQuery(
+                  data: mq.copyWith(
+                    viewInsets:
+                        mq.viewInsets.copyWith(bottom: adjustedBottomInset),
+                  ),
+                  child: screens[safeIndex],
+                );
+              },
+            ),
             bottomNavigationBar: NavigationBar(
               selectedIndex: safeIndex,
               onDestinationSelected: (index) {

@@ -38,7 +38,7 @@ class CatalogHealthService {
     final barcodeDisplay = <String, String>{};
     for (var i = 0; i < products.length; i++) {
       final p = products[i];
-      for (final raw in [p.sku, p.packBarcode, p.boxBarcode]) {
+      for (final raw in [p.sku, p.packBarcode, p.boxBarcode, ...p.extraBarcodes]) {
         final norm = InputNormalizer.normalizeBarcode(raw);
         final key = norm.toLowerCase();
         if (key.isEmpty) continue;
@@ -102,7 +102,7 @@ class CatalogHealthService {
           ),
         );
       } else {
-        for (final raw in [p.sku, p.packBarcode, p.boxBarcode]) {
+        for (final raw in [p.sku, p.packBarcode, p.boxBarcode, ...p.extraBarcodes]) {
           final key = InputNormalizer.normalizeBarcode(raw).toLowerCase();
           if (key.isEmpty) continue;
           final owners = barcodeOwners[key];

@@ -1,0 +1,13 @@
+name = "lumio-kaspi-sync"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Автоматический опрос заказов Kaspi 24/7 каждые 5 минут
+[triggers]
+crons = ["*/5 * * * *"]
+
+# После выполнения `npx wrangler kv namespace create KASPI_KV`
+# вставьте полученный id ниже:
+[[kv_namespaces]]
+binding = "KASPI_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

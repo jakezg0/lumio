@@ -54,9 +54,17 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
   late final TextEditingController _wholesaleMinQtyController;
   late final TextEditingController _stockController;
   late final TextEditingController _thresholdController;
+  late final TextEditingController _foreignCostController;
+  late final TextEditingController _exchangeRateController;
+  late final TextEditingController _kaspiSkuController;
+  late final TextEditingController _kaspiPriceController;
+  late final TextEditingController _kaspiBrandController;
+  late final TextEditingController _kaspiPreOrderController;
   late List<String> _extraBarcodes;
   late String _imagePath;
   DateTime? _expiryDate;
+  String _purchaseCurrency = '';
+  bool _kaspiEnabled = false;
   bool _pickingImage = false;
 
   @override
@@ -66,6 +74,21 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
     _extraBarcodes = List<String>.from(item?.extraBarcodes ?? const []);
     _imagePath = item?.imagePath ?? '';
     _expiryDate = item?.expiryDate;
+    _purchaseCurrency = item?.purchaseCurrency ?? '';
+    _foreignCostController = TextEditingController(
+      text: (item != null && item.purchaseForeignCost > 0)
+          ? (item.purchaseForeignCost == item.purchaseForeignCost.roundToDouble()
+              ? item.purchaseForeignCost.toStringAsFixed(0)
+              : item.purchaseForeignCost.toStringAsFixed(2))
+          : '',
+    );
+    _exchangeRateController = TextEditingController(
+      text: (item != null && item.purchaseExchangeRate > 0)
+          ? (item.purchaseExchangeRate == item.purchaseExchangeRate.roundToDouble()
+              ? item.purchaseExchangeRate.toStringAsFixed(0)
+              : item.purchaseExchangeRate.toStringAsFixed(2))
+          : '',
+    );
     final tpl = item == null ? widget.template : null;
     _nameController = TextEditingController(
       text: item?.name ?? tpl?.name ?? widget.initialName ?? '',
@@ -118,6 +141,21 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
           ? '${item.lowStockThreshold}'
           : '${tpl?.lowStockThreshold ?? 5}',
     );
+    _kaspiEnabled = item?.kaspiEnabled ?? false;
+    _kaspiSkuController = TextEditingController(text: item?.kaspiSku ?? '');
+    _kaspiPriceController = TextEditingController(
+      text: (item != null && item.kaspiPrice > 0)
+          ? item.kaspiPrice.toStringAsFixed(0)
+          : '',
+    );
+    _kaspiBrandController = TextEditingController(
+      text: item?.kaspiBrand ?? tpl?.kaspiBrand ?? '',
+    );
+    _kaspiPreOrderController = TextEditingController(
+      text: (item != null && item.kaspiPreOrderDays > 0)
+          ? '${item.kaspiPreOrderDays}'
+          : '',
+    );
   }
 
   @override
@@ -139,6 +177,12 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
     _wholesaleMinQtyController.dispose();
     _stockController.dispose();
     _thresholdController.dispose();
+    _foreignCostController.dispose();
+    _exchangeRateController.dispose();
+    _kaspiSkuController.dispose();
+    _kaspiPriceController.dispose();
+    _kaspiBrandController.dispose();
+    _kaspiPreOrderController.dispose();
     super.dispose();
   }
 
@@ -319,6 +363,20 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
         minQtyRaw.isEmpty ? 0 : (int.tryParse(minQtyRaw) ?? 0);
     final stock = parseQty(_stockController.text) ?? 0;
     final threshold = int.parse(_thresholdController.text.trim());
+    final foreignCost = _purchaseCurrency.isEmpty
+        ? 0.0
+        : (double.tryParse(_foreignCostController.text.trim().replaceAll(',', '.')) ?? 0.0);
+    final exchangeRate = _purchaseCurrency.isEmpty
+        ? 0.0
+        : (double.tryParse(_exchangeRateController.text.trim().replaceAll(',', '.')) ?? 0.0);
+    final kaspiPriceRaw = _kaspiPriceController.text.trim().replaceAll(',', '.');
+    final kaspiPrice =
+        kaspiPriceRaw.isEmpty ? 0.0 : (double.tryParse(kaspiPriceRaw) ?? 0.0);
+    final kaspiPreOrder =
+        (int.tryParse(_kaspiPreOrderController.text.trim()) ?? 0).clamp(0, 30);
+    final kaspiSku = InputNormalizer.normalizeBarcode(_kaspiSkuController.text);
+    final kaspiBrand =
+        InputNormalizer.normalizeDisplayName(_kaspiBrandController.text);
 
     final Product resultProduct;
     if (existing == null) {
@@ -346,6 +404,14 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
         stock: stock,
         lowStockThreshold: threshold,
         expiryDate: _expiryDate,
+        purchaseCurrency: _purchaseCurrency,
+        purchaseForeignCost: foreignCost,
+        purchaseExchangeRate: exchangeRate,
+        kaspiEnabled: _kaspiEnabled,
+        kaspiSku: kaspiSku,
+        kaspiPrice: kaspiPrice,
+        kaspiBrand: kaspiBrand,
+        kaspiPreOrderDays: kaspiPreOrder,
       );
     } else {
       resultProduct = existing.copyWith(
@@ -373,7 +439,15 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
         lowStockThreshold: threshold,
         expiryDate: _expiryDate,
         clearExpiryDate: _expiryDate == null,
+        purchaseCurrency: _purchaseCurrency,
+        purchaseForeignCost: foreignCost,
+        purchaseExchangeRate: exchangeRate,
         extraBarcodes: _extraBarcodes,
+        kaspiEnabled: _kaspiEnabled,
+        kaspiSku: kaspiSku,
+        kaspiPrice: kaspiPrice < 0 ? 0 : kaspiPrice,
+        kaspiBrand: kaspiBrand,
+        kaspiPreOrderDays: kaspiPreOrder,
       );
       await widget.controller.updateProduct(resultProduct);
     }
@@ -793,6 +867,81 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
                     ),
                   ),
                   const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: _purchaseCurrency,
+                    decoration: InputDecoration(
+                      labelText: strings.purchaseCurrencyLabel,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: '', child: Text('—')),
+                      DropdownMenuItem(value: 'USD', child: Text('USD')),
+                      DropdownMenuItem(value: 'CNY', child: Text('CNY')),
+                      DropdownMenuItem(value: 'RUB', child: Text('RUB')),
+                      DropdownMenuItem(value: 'EUR', child: Text('EUR')),
+                    ],
+                    onChanged: (v) => setState(() => _purchaseCurrency = v ?? ''),
+                  ),
+                  if (_purchaseCurrency.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _foreignCostController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            onChanged: (_) {
+                              final fc = double.tryParse(
+                                _foreignCostController.text.trim().replaceAll(',', '.'),
+                              );
+                              final r = double.tryParse(
+                                _exchangeRateController.text.trim().replaceAll(',', '.'),
+                              );
+                              if (fc != null && fc > 0 && r != null && r > 0) {
+                                final calc = (fc * r).roundToDouble();
+                                _costController.text = calc.toStringAsFixed(0);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: strings.foreignPriceLabel(_purchaseCurrency),
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _exchangeRateController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            onChanged: (_) {
+                              final fc = double.tryParse(
+                                _foreignCostController.text.trim().replaceAll(',', '.'),
+                              );
+                              final r = double.tryParse(
+                                _exchangeRateController.text.trim().replaceAll(',', '.'),
+                              );
+                              if (fc != null && fc > 0 && r != null && r > 0) {
+                                final calc = (fc * r).roundToDouble();
+                                _costController.text = calc.toStringAsFixed(0);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: strings.exchangeRateLabel,
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
@@ -962,6 +1111,70 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
                       ),
                     ),
                   ],
+                ],
+              ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                initiallyExpanded: _kaspiEnabled,
+                leading: const Icon(Icons.store_mall_directory_outlined),
+                title: Text(strings.kaspiShopTitle),
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(strings.kaspiProductEnableLabel),
+                    value: _kaspiEnabled,
+                    onChanged: (v) => setState(() => _kaspiEnabled = v),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _kaspiSkuController,
+                    decoration: InputDecoration(
+                      labelText: strings.kaspiProductSkuLabel,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _kaspiPriceController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: strings.kaspiProductPriceLabel,
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _kaspiPreOrderController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: strings.kaspiProductPreOrderLabel,
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _kaspiBrandController,
+                    decoration: InputDecoration(
+                      labelText: strings.kaspiProductBrandLabel,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                 ],
               ),
               const SizedBox(height: 16),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart';
 import '../state/shop_controller.dart';
 import 'formatters.dart';
+import 'lakehouse_sheet.dart';
 
 enum _AnalyticsTab { top, time, season, oos }
 
@@ -70,6 +71,20 @@ class _AnalyticsSheetState extends State<AnalyticsSheet> {
                     style: theme.textTheme.titleLarge,
                   ),
                 ),
+                if (!hideProfit)
+                  TextButton.icon(
+                    onPressed: () {
+                      showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        builder: (_) =>
+                            LakehouseSheet(controller: widget.controller),
+                      );
+                    },
+                    icon: const Icon(Icons.storage_rounded, size: 18),
+                    label: const Text('SQL'),
+                  ),
                 IconButton(
                   tooltip: strings.close,
                   onPressed: () => Navigator.of(context).pop(),
