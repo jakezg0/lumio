@@ -111,10 +111,15 @@ void main() {
       await tester.enterText(formFields.at(2), '1500');
       await tester.enterText(formFields.at(3), '10');
       await tester.tap(find.widgetWithText(FilledButton, strings.addProductBtn));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 80)),
-      );
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+        if (find.widgetWithText(FilledButton, strings.addProductBtn).evaluate().isEmpty) {
+          break;
+        }
+      }
 
       expect(controller1.products.length, 1);
       expect(find.text('Клей Монтажный Супер'), findsOneWidget);
