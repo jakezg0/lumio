@@ -571,6 +571,7 @@ class _PosScreenState extends State<PosScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: true,
       builder: (sheetCtx) => ListenableBuilder(
         listenable: widget.controller,
         builder: (context, _) {
@@ -593,7 +594,7 @@ class _PosScreenState extends State<PosScreen> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(
                 16,
-                16,
+                4,
                 16,
                 16 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
               ),
@@ -601,11 +602,22 @@ class _PosScreenState extends State<PosScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    strings.selectSellerTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          strings.selectSellerTitle,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
+                      ),
+                      IconButton(
+                        tooltip: strings.close,
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Row(
