@@ -173,11 +173,20 @@ ThemeData buildAirbnbTheme() {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
       ),
-      labelStyle: const TextStyle(
-        color: AirbnbColors.hof,
-        fontWeight: FontWeight.w500,
-        fontSize: 13,
-      ),
+      labelStyle: WidgetStateTextStyle.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          );
+        }
+        return const TextStyle(
+          color: AirbnbColors.hof,
+          fontWeight: FontWeight.w500,
+          fontSize: 13,
+        );
+      }),
       secondaryLabelStyle: const TextStyle(
         color: Colors.white,
         fontWeight: FontWeight.w600,
