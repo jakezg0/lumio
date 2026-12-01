@@ -359,4 +359,129 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  test('SQLite batch.insert type & schema guard: all Silver, Bronze, and External rows use only valid SQLite primitives and declared columns', () async {
+    final controller = await buildController();
+    await controller.updateKaspiConfig(
+      const KaspiConfig(
+        enabled: true,
+        defaultMarkupPercent: 10,
+        commissionPercent: 12,
+      ),
+    );
+    final p = await controller.addProduct(
+      name: 'Плинтус 80мм',
+      category: 'Плинтусы',
+      sku: 'SKU-TYPE-1',
+      costPrice: 1000,
+      sellPrice: 2500,
+      stock: 15,
+      kaspiEnabled: true,
+    );
+    await controller.addCustomer(
+      name: 'Айдос',
+      phone: '+77015551122',
+    );
+    await controller.receiveStock(
+      supplierName: 'ТОО СтройОпт',
+      isCredit: true,
+      paidAmount: 2000,
+      items: [
+        StockInItem(
+          productId: p.id,
+          productName: p.name,
+          quantity: 5,
+          unitCost: 1000,
+        ),
+      ],
+    );
+    controller.addToCart(p.id);
+    await controller.completeSale(
+      paymentMethod: PaymentMethod.cash,
+      customerName: 'Айдос',
+    );
+    await controller.addExpense(
+      title: 'Аренда',
+      category: ExpenseCategory.rent,
+      amount: 5000,
+    );
+
+    final summary = await controller.syncLakehouse();
+    // Also ingest raw JSON containing booleans, nulls, and nested maps/lists
+    // to ensure Schema-on-Read coerces everything to SQLite-safe primitives.
+    final extEntry = await controller.ingestRawDataToLakehouse(
+      fileName: 'mixed_types.json',
+      rawContent: jsonEncode([
+        {
+          'sku': '4601112223334',
+          'flag': true,
+          'price': 1990.5,
+          'qty': 3,
+          'meta': {'nested': true},
+          'empty': null,
+        },
+      ]),
+      customTableName: 'type_guard',
+    );
+
+    final updatedSummary = controller.lakehouseSummary ?? summary;
+    final schemaByTable = {
+      for (final s in updatedSummary.schemas) s.name: s,
+    };
+
+    final tablesToVerify = [
+      'lake_products',
+      'lake_sales',
+      'lake_sale_items',
+      'lake_expenses',
+      'lake_stock_ins',
+      'lake_stock_in_items',
+      'lake_customers',
+      'lake_raw_files',
+      extEntry.tableName,
+    ];
+
+    for (final table in tablesToVerify) {
+      final schema = schemaByTable[table];
+      expect(schema, isNotNull, reason: 'Missing schema for $table');
+      final res = await controller.runLakehouseSql('SELECT * FROM $table');
+      expect(res.rows, isNotEmpty, reason: '$table should contain rows');
+
+      for (final row in res.rows) {
+        for (final entry in row.entries) {
+          final col = entry.key;
+          final val = entry.value;
+          final declaredType = schema!.columns[col];
+          expect(
+            declaredType,
+            isNotNull,
+            reason: '$table.$col is not declared in SQLite schema',
+          );
+          // sqflite batch.insert only accepts null, int, double, String, Uint8List
+          expect(
+            val == null || val is int || val is double || val is String,
+            isTrue,
+            reason:
+                '$table.$col has unsupported SQLite type ${val.runtimeType} ($val)',
+          );
+          if (val is double) {
+            expect(
+              val.isFinite,
+              isTrue,
+              reason: '$table.$col must be finite, got $val',
+            );
+          }
+          if (val != null) {
+            if (declaredType == 'INTEGER') {
+              expect(val, isA<int>(), reason: '$table.$col expects INTEGER');
+            } else if (declaredType == 'REAL') {
+              expect(val, isA<num>(), reason: '$table.$col expects REAL');
+            } else if (declaredType == 'TEXT') {
+              expect(val, isA<String>(), reason: '$table.$col expects TEXT');
+            }
+          }
+        }
+      }
+    }
+  });
 }
