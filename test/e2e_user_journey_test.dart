@@ -140,15 +140,24 @@ void main() {
       expect(controller1.cartItemCount, 2);
       expect(controller1.cartSubtotal, 3000);
 
+      // Let any bottom SnackBar ("Product added") finish dismissing before tapping Checkout
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
       // 4. Open Checkout sheet and complete the sale -> opens ReceiptSheet
       await tester.tap(find.text(strings.checkout));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text(strings.completeSale));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 80)),
-      );
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+        if (find.text(strings.shareWhatsAppBtn).evaluate().isNotEmpty) {
+          break;
+        }
+      }
 
       expect(controller1.sales.length, 1);
       expect(controller1.sales.first.total, 3000);
