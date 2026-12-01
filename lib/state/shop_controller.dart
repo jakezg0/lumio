@@ -3419,7 +3419,11 @@ class ShopController extends ChangeNotifier {
   Future<bool> revertProductChange(
     String changeId, {
     ProductChangeEntry? fallbackEntry,
+    String? ownerPinAttempt,
   }) async {
+    if (_cashierMode && !_canMutateOrDeleteSale(ownerPinAttempt)) {
+      return false;
+    }
     final entryIdx = _productChanges.indexWhere((e) => e.id == changeId);
     final entry = entryIdx != -1 ? _productChanges[entryIdx] : fallbackEntry;
     if (entry == null) return false;

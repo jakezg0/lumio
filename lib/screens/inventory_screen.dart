@@ -10,6 +10,7 @@ import '../services/export_service.dart';
 import '../services/input_normalizer.dart';
 import '../services/sheet_export_helper.dart';
 import '../state/shop_controller.dart';
+import '../theme/airbnb_theme.dart';
 import '../widgets/attach_barcode_sheet.dart';
 import '../widgets/barcode_label_sheet.dart';
 import '../widgets/price_tag_queue_sheet.dart';
@@ -1479,40 +1480,50 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (value) =>
-                            setState(() => _searchQuery = value),
-                        decoration: InputDecoration(
-                          hintText: strings.searchGoodsHint,
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_searchQuery.isNotEmpty)
-                                IconButton(
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x10000000),
+                              blurRadius: 14,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                          decoration: airbnbPillSearchDecoration(
+                            hintText: strings.searchGoodsHint,
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_searchQuery.isNotEmpty)
+                                  IconButton(
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                    icon: const Icon(Icons.clear),
+                                  ),
+                                VoiceSearchButton(
+                                  strings: strings,
+                                  language: widget.controller.language,
+                                  onResult: (text) {
+                                    _searchController.text = text;
+                                    _searchController.selection =
+                                        TextSelection.collapsed(
+                                      offset: text.length,
+                                    );
+                                    setState(() => _searchQuery = text);
                                   },
-                                  icon: const Icon(Icons.clear),
                                 ),
-                              VoiceSearchButton(
-                                strings: strings,
-                                language: widget.controller.language,
-                                onResult: (text) {
-                                  _searchController.text = text;
-                                  _searchController.selection =
-                                      TextSelection.collapsed(
-                                    offset: text.length,
-                                  );
-                                  setState(() => _searchQuery = text);
-                                },
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                          border: const OutlineInputBorder(),
-                          isDense: true,
                         ),
                       ),
                     ),
@@ -3991,6 +4002,16 @@ class _ProductChangeHistorySheetState extends State<_ProductChangeHistorySheet> 
                                 (
                                   'stock_in_delete',
                                   strings.changeSourceLabel('stock_in_delete'),
+                                ),
+                                (
+                                  'stock_in_discrepancy',
+                                  strings.changeSourceLabel(
+                                    'stock_in_discrepancy',
+                                  ),
+                                ),
+                                (
+                                  'reprice',
+                                  strings.changeSourceLabel('reprice'),
                                 ),
                                 (
                                   'stocktake',

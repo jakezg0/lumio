@@ -7,6 +7,7 @@ import 'screens/inventory_screen.dart';
 import 'screens/pos_screen.dart';
 import 'screens/sales_screen.dart';
 import 'state/shop_controller.dart';
+import 'theme/airbnb_theme.dart';
 import 'widgets/backup_export_sheet.dart';
 import 'widgets/formatters.dart';
 
@@ -313,12 +314,7 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
       scaffoldMessengerKey: _scaffoldMessengerKey,
       title: 'Lumio',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0F766E),
-        ),
-        useMaterial3: true,
-      ),
+      theme: buildAirbnbTheme(),
       home: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
@@ -357,8 +353,15 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
                 );
               },
             ),
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: safeIndex,
+            bottomNavigationBar: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: AirbnbColors.surface,
+                border: Border(
+                  top: BorderSide(color: AirbnbColors.borderLight, width: 1),
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: safeIndex,
               onDestinationSelected: (index) {
                 if (index != _currentIndex) {
                   const tabKeys = [
@@ -415,6 +418,7 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
                     label: strings.navExpenses,
                   ),
               ],
+              ),
             ),
           );
         },

@@ -9,6 +9,7 @@ import '../models/sale.dart';
 import '../services/export_service.dart';
 import '../services/input_normalizer.dart';
 import '../state/shop_controller.dart';
+import '../theme/airbnb_theme.dart';
 import '../widgets/approval_reserves_sheet.dart';
 import '../widgets/attach_barcode_sheet.dart';
 import '../widgets/currency_calculator_dialog.dart';
@@ -1460,12 +1461,10 @@ class _PosScreenState extends State<PosScreen> {
                     16,
                     12 + effectiveBottomInset,
                   ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                  decoration: const BoxDecoration(
+                    color: AirbnbColors.surface,
                     border: Border(
-                      top: BorderSide(
-                        color: Theme.of(context).dividerColor,
-                      ),
+                      top: BorderSide(color: AirbnbColors.borderLight),
                     ),
                   ),
                   child: Column(
@@ -1474,43 +1473,53 @@ class _PosScreenState extends State<PosScreen> {
                       Row(
                         children: [
                           Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              focusNode: _searchFocusNode,
-                              textInputAction: TextInputAction.search,
-                              onChanged: (value) =>
-                                  setState(() => _searchQuery = value),
-                              onSubmitted: _handleSearchSubmitted,
-                              decoration: InputDecoration(
-                                hintText: strings.searchPosHint,
-                                prefixIcon: const Icon(Icons.search),
-                                suffixIcon: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (_searchQuery.isNotEmpty)
-                                      IconButton(
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          setState(() => _searchQuery = '');
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x10000000),
+                                    blurRadius: 14,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: TextField(
+                                controller: _searchController,
+                                focusNode: _searchFocusNode,
+                                textInputAction: TextInputAction.search,
+                                onChanged: (value) =>
+                                    setState(() => _searchQuery = value),
+                                onSubmitted: _handleSearchSubmitted,
+                                decoration: airbnbPillSearchDecoration(
+                                  hintText: strings.searchPosHint,
+                                  prefixIcon: const Icon(Icons.search),
+                                  suffixIcon: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (_searchQuery.isNotEmpty)
+                                        IconButton(
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                          icon: const Icon(Icons.clear),
+                                        ),
+                                      VoiceSearchButton(
+                                        strings: strings,
+                                        language: widget.controller.language,
+                                        onResult: (text) {
+                                          _searchController.text = text;
+                                          _searchController.selection =
+                                              TextSelection.collapsed(
+                                            offset: text.length,
+                                          );
+                                          setState(() => _searchQuery = text);
                                         },
-                                        icon: const Icon(Icons.clear),
                                       ),
-                                    VoiceSearchButton(
-                                      strings: strings,
-                                      language: widget.controller.language,
-                                      onResult: (text) {
-                                        _searchController.text = text;
-                                        _searchController.selection =
-                                            TextSelection.collapsed(
-                                          offset: text.length,
-                                        );
-                                        setState(() => _searchQuery = text);
-                                      },
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                                border: const OutlineInputBorder(),
-                                isDense: true,
                               ),
                             ),
                           ),
@@ -1918,10 +1927,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         _customerError = strings.enterCustomerName;
         hasError = true;
       }
-      final digitsCount =
-          _phoneController.text.replaceAll(RegExp(r'[^0-9+]'), '').length;
-      if (digitsCount < 5) {
+      if (_phoneController.text.trim().isEmpty) {
         _phoneError = strings.enterCustomerPhone;
+        hasError = true;
+      } else if (!InputNormalizer.isValidPhone(_phoneController.text)) {
+        _phoneError = strings.invalidPhoneError;
         hasError = true;
       }
       if (hasError) {
@@ -3551,7 +3561,7 @@ class _AddProductToCheckoutSheetState extends State<_AddProductToCheckoutSheet> 
   List<Product> _filteredProducts() {
     final normQuery = _normalize(_query.trim());
     final tokens = normQuery
-        .split(RegExp(r'\\s+'))
+        .split(RegExp(r'\s+'))
         .where((t) => t.isNotEmpty)
         .toList();
     final matches = widget.controller.products.where((product) {
@@ -3981,14 +3991,20 @@ class _EditCustomerRecommendationDialogState
               TextFormField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
+                maxLength: 24,
                 textInputAction: TextInputAction.done,
                 onFieldSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
                   labelText: strings.shopPhoneLabel,
+                  counterText: '',
                   prefixIcon: const Icon(Icons.phone_outlined, size: 18),
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),
+                validator: (v) =>
+                    InputNormalizer.isValidPhone(v ?? '', allowEmpty: true)
+                        ? null
+                        : strings.invalidPhoneError,
               ),
             ],
           ),

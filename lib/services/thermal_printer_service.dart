@@ -208,6 +208,38 @@ class ThermalPrinterService {
     return out;
   }
 
+  static List<String> _wrapText(String text, int width) {
+    final clean = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (clean.isEmpty) return const [];
+    if (clean.length <= width) return [clean];
+    final lines = <String>[];
+    final words = clean.split(' ');
+    var current = '';
+    for (final word in words) {
+      if (word.length > width) {
+        if (current.isNotEmpty) {
+          lines.add(current);
+          current = '';
+        }
+        var start = 0;
+        while (start < word.length) {
+          final end = (start + width).clamp(0, word.length);
+          lines.add(word.substring(start, end));
+          start = end;
+        }
+      } else if (current.isEmpty) {
+        current = word;
+      } else if (current.length + 1 + word.length <= width) {
+        current = '$current $word';
+      } else {
+        lines.add(current);
+        current = word;
+      }
+    }
+    if (current.isNotEmpty) lines.add(current);
+    return lines;
+  }
+
   static String _lrLine(String left, String right, int width) {
     final l = left.trim();
     final r = right.trim();
@@ -272,7 +304,11 @@ class ThermalPrinterService {
       bytes.addAll(_sizeNormal());
       bytes.addAll(_boldOff());
     }
-    if (shopAddress.trim().isNotEmpty) line(shopAddress.trim());
+    if (shopAddress.trim().isNotEmpty) {
+      for (final wrapped in _wrapText(shopAddress, width)) {
+        line(wrapped);
+      }
+    }
     if (shopPhone.trim().isNotEmpty) line(shopPhone.trim());
 
     bytes.addAll(_alignLeft());
@@ -283,12 +319,17 @@ class ThermalPrinterService {
       line('${strings.sellerLabel}: ${sale.sellerName.trim()}');
     }
     if (sale.customerName.trim().isNotEmpty) {
-      line(strings.customerLabel(sale.customerName.trim()));
+      for (final wrapped
+          in _wrapText(strings.customerLabel(sale.customerName.trim()), width)) {
+        line(wrapped);
+      }
     }
     line(sep);
 
     for (final item in sale.items) {
-      line(item.productName);
+      for (final wrapped in _wrapText(item.productName, width)) {
+        line(wrapped);
+      }
       final left =
           '  ${formatQty(item.quantity)} x ${formatMoney(item.unitPrice, currency)}';
       final right = formatMoney(item.lineTotal, currency);
@@ -334,7 +375,9 @@ class ThermalPrinterService {
     if (receiptFooter.trim().isNotEmpty) {
       line(sep);
       bytes.addAll(_alignCenter());
-      line(receiptFooter.trim());
+      for (final wrapped in _wrapText(receiptFooter, width)) {
+        line(wrapped);
+      }
     }
 
     if (sale.receiptCode.trim().isNotEmpty) {

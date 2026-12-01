@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/customer.dart';
+import '../services/input_normalizer.dart';
 import '../state/shop_controller.dart';
 import 'formatters.dart';
 
@@ -252,9 +253,8 @@ class _CustomersSheetState extends State<CustomersSheet> {
                           itemBuilder: (context, index) {
                             final customer = filtered[index].customer;
                             final stats = filtered[index].stats;
-                            final initial = customer.name.trim().isNotEmpty
-                                ? customer.name.trim()[0].toUpperCase()
-                                : '?';
+                            final initial =
+                                InputNormalizer.firstInitial(customer.name);
 
                             return Card(
                               margin: EdgeInsets.zero,
@@ -594,8 +594,10 @@ class _CustomerFormDialogState extends State<_CustomerFormDialog> {
               TextFormField(
                 controller: _nameController,
                 autofocus: !isEditing,
+                maxLength: 120,
                 decoration: InputDecoration(
                   labelText: strings.customerNameOptional,
+                  counterText: '',
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -626,18 +628,26 @@ class _CustomerFormDialogState extends State<_CustomerFormDialog> {
               TextFormField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
+                maxLength: 24,
                 decoration: InputDecoration(
                   labelText: strings.shopPhoneLabel,
+                  counterText: '',
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),
+                validator: (v) =>
+                    InputNormalizer.isValidPhone(v ?? '', allowEmpty: true)
+                        ? null
+                        : strings.invalidPhoneError,
               ),
               const SizedBox(height: 10),
               TextFormField(
                 controller: _noteController,
                 maxLines: 2,
+                maxLength: 250,
                 decoration: InputDecoration(
                   labelText: strings.customerNoteLabel,
+                  counterText: '',
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),

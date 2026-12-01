@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/sale.dart';
+import '../services/input_normalizer.dart';
 import '../services/whatsapp_launcher.dart';
 import '../state/shop_controller.dart';
 import 'formatters.dart';
@@ -22,6 +23,7 @@ Future<ApprovalReserve?> showReserveForApprovalDialog(
     }
   }
   String? nameError;
+  String? phoneError;
   final customers = controller.customers;
 
   final confirmed = await showDialog<bool>(
@@ -39,6 +41,7 @@ Future<ApprovalReserve?> showReserveForApprovalDialog(
                 TextField(
                   controller: nameCtrl,
                   autofocus: true,
+                  maxLength: 120,
                   onChanged: (_) {
                     if (nameError != null) {
                       setDialogState(() => nameError = null);
@@ -47,6 +50,7 @@ Future<ApprovalReserve?> showReserveForApprovalDialog(
                   decoration: InputDecoration(
                     labelText: strings.reserveCustomerNameRequired,
                     errorText: nameError,
+                    counterText: '',
                     border: const OutlineInputBorder(),
                     isDense: true,
                   ),
@@ -82,8 +86,16 @@ Future<ApprovalReserve?> showReserveForApprovalDialog(
                 TextField(
                   controller: phoneCtrl,
                   keyboardType: TextInputType.phone,
+                  maxLength: 24,
+                  onChanged: (_) {
+                    if (phoneError != null) {
+                      setDialogState(() => phoneError = null);
+                    }
+                  },
                   decoration: InputDecoration(
                     labelText: strings.reserveCustomerPhoneLabel,
+                    errorText: phoneError,
+                    counterText: '',
                     prefixIcon: const Icon(Icons.phone_outlined, size: 18),
                     border: const OutlineInputBorder(),
                     isDense: true,
@@ -180,10 +192,20 @@ Future<ApprovalReserve?> showReserveForApprovalDialog(
             ),
             FilledButton(
               onPressed: () {
+                var hasErr = false;
                 if (nameCtrl.text.trim().isEmpty) {
-                  setDialogState(
-                    () => nameError = strings.reserveCustomerNameRequired,
-                  );
+                  nameError = strings.reserveCustomerNameRequired;
+                  hasErr = true;
+                }
+                if (!InputNormalizer.isValidPhone(
+                  phoneCtrl.text,
+                  allowEmpty: true,
+                )) {
+                  phoneError = strings.invalidPhoneError;
+                  hasErr = true;
+                }
+                if (hasErr) {
+                  setDialogState(() {});
                   return;
                 }
                 Navigator.of(dialogCtx).pop(true);

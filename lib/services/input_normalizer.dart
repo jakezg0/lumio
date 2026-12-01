@@ -5,10 +5,21 @@ import '../models/product.dart';
 class InputNormalizer {
   const InputNormalizer._();
 
-  /// Trims leading/trailing whitespace and collapses multiple internal spaces/tabs
-  /// into a single space.
-  static String normalizeDisplayName(String raw) {
-    return raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+  /// Trims leading/trailing whitespace, collapses multiple internal spaces/tabs
+  /// into a single space, and safely caps length by Unicode runes so emojis
+  /// are never split mid-surrogate pair.
+  static String normalizeDisplayName(String raw, {int maxLength = 200}) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (maxLength <= 0 || cleaned.runes.length <= maxLength) return cleaned;
+    return String.fromCharCodes(cleaned.runes.take(maxLength)).trimRight();
+  }
+
+  /// Returns the uppercase first Unicode character safely (for avatars/initials),
+  /// avoiding broken surrogate pairs on leading emojis.
+  static String firstInitial(String raw, {String fallback = '?'}) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return fallback;
+    return String.fromCharCode(trimmed.runes.first).toUpperCase();
   }
 
   /// Normalizes a product or entity name for case-insensitive duplicate matching.
@@ -19,6 +30,21 @@ class InputNormalizer {
   /// Trims and removes all whitespace from a barcode / SKU string.
   static String normalizeBarcode(String raw) {
     return raw.replaceAll(RegExp(r'\s+'), '').trim();
+  }
+
+  /// Validates that [raw] contains only phone-safe characters (digits, spaces,
+  /// `+`, `-`, `(`, `)`) and between 7 and 15 digits. Empty string is invalid
+  /// when [allowEmpty] is false.
+  static bool isValidPhone(String raw, {bool allowEmpty = false}) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return allowEmpty;
+    if (!RegExp(r'^[\d\s\+\-\(\)]+$').hasMatch(trimmed)) return false;
+    final plusCount = '+'.allMatches(trimmed).length;
+    if (plusCount > 1 || (plusCount == 1 && !trimmed.startsWith('+'))) {
+      return false;
+    }
+    final digits = trimmed.replaceAll(RegExp(r'\D'), '');
+    return digits.length >= 7 && digits.length <= 15;
   }
 
   /// Normalizes customer phone numbers to a canonical format so variants like

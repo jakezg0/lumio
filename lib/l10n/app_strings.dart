@@ -4190,4 +4190,9 @@ class AppStrings {
         'Каталог сырых файлов',
         'Шикі файлдар каталогы',
       );
+  String get invalidPhoneError => _pick(
+        'Enter a valid phone number (7–15 digits, no letters)',
+        'Введите корректный номер телефона (7–15 цифр, без букв)',
+        'Дұрыс телефон нөмірін енгізіңіз (7–15 сан, әріпсіз)',
+      );
 }
