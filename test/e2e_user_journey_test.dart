@@ -173,7 +173,7 @@ void main() {
       // 5. Verify sale appears on Sales tab
       await tester.tap(find.text(strings.navSales));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Клей Монтажный Супер'), findsWidgets);
+      expect(find.textContaining(strings.itemsShort(1)), findsOneWidget);
 
       // Wait for queued background compute() + atomic JSON writes to finish
       await tester.runAsync(() async {
