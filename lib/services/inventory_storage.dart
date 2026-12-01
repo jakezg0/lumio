@@ -386,7 +386,6 @@ class JsonFileInventoryStorage implements InventoryStorage {
   final String? _customFilePath;
   File? _cachedFile;
   List<ProductChangeEntry> _archivedProductChanges = const [];
-  Future<void> _writeQueue = Future<void>.value();
 
   String _androidPackageName() {
     try {
@@ -486,24 +485,19 @@ class JsonFileInventoryStorage implements InventoryStorage {
   }
 
   @override
-  Future<void> save(ShopDataSnapshot snapshot) {
-    final op = _writeQueue.then((_) async {
-      try {
-        final merged =
-            _mergeOlderProductChanges(snapshot, _archivedProductChanges);
-        final cutoff = DateTime.now().subtract(const Duration(days: 90));
-        _archivedProductChanges = merged.productChanges
-            .where((e) => e.createdAt.isBefore(cutoff))
-            .toList();
-        final file = _resolveFile();
-        final payload = await compute(_encodeSnapshotToJson, merged);
-        await writeTextFileAtomically(file, payload, validateJson: true);
-      } catch (_) {
-        // Preserve the previous valid file on write/verification failure.
-      }
-    });
-    _writeQueue = op.catchError((_) {});
-    return op;
+  Future<void> save(ShopDataSnapshot snapshot) async {
+    try {
+      final merged = _mergeOlderProductChanges(snapshot, _archivedProductChanges);
+      final cutoff = DateTime.now().subtract(const Duration(days: 90));
+      _archivedProductChanges = merged.productChanges
+          .where((e) => e.createdAt.isBefore(cutoff))
+          .toList();
+      final file = _resolveFile();
+      final payload = await compute(_encodeSnapshotToJson, merged);
+      await writeTextFileAtomically(file, payload, validateJson: true);
+    } catch (_) {
+      // Preserve the previous valid file on write/verification failure.
+    }
   }
 
   @override
@@ -590,6 +584,8 @@ class JsonFileInventoryStorage implements InventoryStorage {
 
 /// Atomically writes [content] via a `.tmp` sibling, verifies readback (and JSON
 /// validity when [validateJson] is true), and only then replaces [targetFile].
+int _atomicTmpCounter = 0;
+
 Future<void> writeTextFileAtomically(
   File targetFile,
   String content, {
@@ -599,7 +595,9 @@ Future<void> writeTextFileAtomically(
   if (!await parent.exists()) {
     await parent.create(recursive: true);
   }
-  final tmpFile = File('${targetFile.path}.tmp');
+  final tmpFile = File(
+    '${targetFile.path}.${DateTime.now().microsecondsSinceEpoch}.${++_atomicTmpCounter}.tmp',
+  );
   try {
     await tmpFile.writeAsString(content, flush: true);
     final readBack = await tmpFile.readAsString();
