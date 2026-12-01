@@ -1362,7 +1362,9 @@ class LakehouseService {
           'potential_revenue': p.potentialRevenue,
           'margin_pct': p.marginPercent,
           'kaspi_enabled': p.kaspiEnabled ? 1 : 0,
-          'kaspi_price': p.effectiveKaspiPrice,
+          'kaspi_price': p.effectiveKaspiPrice(
+            defaultMarkupPercent: snapshot.kaspiConfig.defaultMarkupPercent,
+          ),
           'status': _productStatus(p),
           'updated_at': p.updatedAt.toIso8601String(),
         },

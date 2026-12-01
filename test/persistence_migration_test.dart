@@ -19,6 +19,7 @@ import 'package:flutter_application_1/services/thermal_printer_service.dart';
 import 'package:flutter_application_1/widgets/hardware_barcode_listener.dart';
 import 'package:flutter_application_1/widgets/stock_in_sheet.dart';
 import 'package:flutter_application_1/services/inventory_storage.dart';
+import 'package:flutter_application_1/services/lakehouse_service.dart';
 import 'package:flutter_application_1/services/product_image_service.dart';
 import 'package:flutter_application_1/services/whatsapp_launcher.dart';
 import 'package:flutter_application_1/services/sheet_export_helper.dart';
@@ -3440,6 +3441,165 @@ void main() {
       await reloaded.initialize();
       expect(reloaded.totalExpensesFor(SalesDateFilter.all), 20000);
       expect(reloaded.totalOwnerWithdrawalsFor(SalesDateFilter.all), 5000);
+    },
+  );
+
+  test(
+    'GOLDEN backward-compatibility: frozen legacy v1 fixture loads with zero data loss and survives restart, JSON/Sheets backup, and Lakehouse SQL',
+    () async {
+      final fixtureFile = File('test/fixtures/golden_legacy_backup_v1.json');
+      expect(
+        await fixtureFile.exists(),
+        isTrue,
+        reason: 'Frozen golden fixture test/fixtures/golden_legacy_backup_v1.json must exist',
+      );
+      final rawGoldenJson = await fixtureFile.readAsString();
+
+      // 1. Copy frozen fixture into temp disk storage to simulate upgrading an existing shop
+      final workingDbFile = File('${tempDir.path}/golden_upgraded.json');
+      await workingDbFile.writeAsString(rawGoldenJson);
+
+      final lakeDir = Directory('${tempDir.path}/golden_lake');
+      final ctrl = ShopController(
+        storage: JsonFileInventoryStorage(filePath: workingDbFile.path),
+        lakehouseService: LakehouseService(
+          customRootDirectory: lakeDir,
+          useSqlite: false,
+        ),
+      );
+      await ctrl.initialize();
+      await ctrl.ensureFullHistoryLoaded();
+
+      void assertGoldenIntegrity(ShopController c, String stage) {
+        expect(c.shopName, 'Тастак Идеал (Архив v1)', reason: stage);
+        expect(c.ownerPin, '2580', reason: stage);
+        expect(c.cashierMode, isFalse, reason: stage);
+
+        // Products: 2 active (including negative stock) + 1 archived
+        expect(c.products.length, 2, reason: stage);
+        expect(c.archivedProducts.length, 1, reason: stage);
+        final p1 = c.findProductById('prd_gold_1')!;
+        final p2 = c.findProductById('prd_gold_2')!;
+        expect(p1.stock, closeTo(25, 0.001), reason: stage);
+        expect(p1.wholesalePrice, closeTo(420, 0.01), reason: stage);
+        expect(p2.stock, closeTo(-2, 0.001), reason: stage);
+
+        // Safe defaults for newer optional fields absent in v1 fixture
+        expect(p1.expiryDate, isNull, reason: stage);
+        expect(p1.extraBarcodes, isEmpty, reason: stage);
+        expect(p1.purchaseCurrency, isEmpty, reason: stage);
+        expect(c.kaspiConfig.enabled, isFalse, reason: stage);
+        expect(c.approvalReserves, isEmpty, reason: stage);
+        expect(c.sellers, isEmpty, reason: stage);
+        expect(c.priceTagQueue, isEmpty, reason: stage);
+
+        // Sales, split payment, return/defect & customer debt totals (exact to the tenge)
+        expect(c.sales.length, 4, reason: stage);
+        final totalRev = c.sales.fold<double>(0, (s, e) => s + e.total);
+        final totalProfit = c.sales.fold<double>(0, (s, e) => s + e.profit);
+        expect(totalRev, closeTo(6800, 0.01), reason: stage);
+        expect(totalProfit, closeTo(2140, 0.01), reason: stage);
+        expect(c.totalUnpaidDebt, closeTo(2500, 0.01), reason: stage);
+        expect(c.debtors.single.customerName, 'Марат Строй', reason: stage);
+        expect(
+          c.sales.firstWhere((s) => s.id == 'sal_gold_split').isSplitPayment,
+          isTrue,
+          reason: stage,
+        );
+
+        final retSale = c.sales.firstWhere((s) => s.id == 'sal_gold_return');
+        expect(retSale.hasReturn, isTrue, reason: stage);
+        expect(retSale.returnedMoneyTotal, closeTo(500, 0.01), reason: stage);
+        expect(retSale.returnReason, 'Скол угла', reason: stage);
+        expect(retSale.defectItems.length, 1, reason: stage);
+        expect(retSale.defectItems.first.lineCost, closeTo(300, 0.01), reason: stage);
+
+        // Cash drawer movements (deposit + withdrawal)
+        expect(c.cashDrawerMovements.length, 2, reason: stage);
+        final totalDeposits = c.cashDrawerMovements
+            .where((m) => m.isDeposit)
+            .fold<double>(0, (s, m) => s + m.amount);
+        final totalWithdrawals = c.cashDrawerMovements
+            .where((m) => !m.isDeposit)
+            .fold<double>(0, (s, m) => s + m.amount);
+        expect(totalDeposits, closeTo(15000, 0.01), reason: stage);
+        expect(totalWithdrawals, closeTo(5000, 0.01), reason: stage);
+
+        // Customers, expenses & supplier credit debt
+        expect(c.customerSegmentByName('Марат Строй'), CustomerSegment.wholesale, reason: stage);
+        expect(c.customerSegmentByName('Айдос'), CustomerSegment.retail, reason: stage);
+        expect(c.expenses.length, 2, reason: stage);
+        expect(c.totalExpensesFor(SalesDateFilter.all), closeTo(85000, 0.01), reason: stage);
+        expect(c.stockIns.length, 2, reason: stage);
+        expect(c.totalSupplierDebt, closeTo(400, 0.01), reason: stage);
+      }
+
+      assertGoldenIntegrity(ctrl, 'initial load from legacy v1 file');
+
+      // 2. Cold restart after saving in the current schema format
+      await ctrl.captureMonthlyInventorySnapshot(forceUpdateCurrentMonth: true);
+      final restarted = ShopController(
+        storage: JsonFileInventoryStorage(filePath: workingDbFile.path),
+        lakehouseService: LakehouseService(
+          customRootDirectory: lakeDir,
+          useSqlite: false,
+        ),
+      );
+      await restarted.initialize();
+      await restarted.ensureFullHistoryLoaded();
+      assertGoldenIntegrity(restarted, 'after cold restart');
+
+      // 3. Local JSON backup round-trip (ExportService)
+      final exportedJson = ExportService.buildBackupJson(
+        restarted.createBackupSnapshot(),
+      );
+      final restoredFromJsonCtrl = ShopController(
+        storage: InMemoryInventoryStorage(),
+      );
+      await restoredFromJsonCtrl.restoreFromSnapshot(
+        ExportService.parseBackupJson(exportedJson),
+      );
+      assertGoldenIntegrity(restoredFromJsonCtrl, 'after ExportService JSON round-trip');
+
+      // 4. Cloud Google Sheets _Backup sections round-trip
+      final sections = GoogleSheetsService.buildBackupSectionJsons(
+        restarted.createBackupSnapshot(),
+      );
+      final restoredFromCloudCtrl = ShopController(
+        storage: InMemoryInventoryStorage(),
+      );
+      await restoredFromCloudCtrl.restoreFromSnapshot(
+        GoogleSheetsService.parseSnapshotFromSections(sections),
+      );
+      assertGoldenIntegrity(restoredFromCloudCtrl, 'after GoogleSheetsService sections round-trip');
+
+      // 5. SQL Lakehouse sync & Gold P&L parity + primitive type check (no Closure bugs)
+      await restarted.syncLakehouse();
+      final pnl = await restarted.runLakehouseSql(
+        'SELECT month_key, orders_count, revenue, gross_profit, expenses, net_profit FROM gold_monthly_pnl',
+      );
+      expect(pnl.rows.length, 1);
+      expect(pnl.rows.first['month_key'], '2025-03');
+      expect(pnl.rows.first['orders_count'], 4);
+      expect((pnl.rows.first['revenue'] as num).toDouble(), closeTo(6800, 0.01));
+      expect((pnl.rows.first['gross_profit'] as num).toDouble(), closeTo(2140, 0.01));
+      expect((pnl.rows.first['expenses'] as num).toDouble(), closeTo(85000, 0.01));
+      expect((pnl.rows.first['net_profit'] as num).toDouble(), closeTo(2140 - 85000, 0.01));
+
+      final lakeProducts = await restarted.runLakehouseSql(
+        'SELECT * FROM lake_products',
+      );
+      expect(lakeProducts.rows.length, 3);
+      for (final row in lakeProducts.rows) {
+        for (final entry in row.entries) {
+          final v = entry.value;
+          expect(
+            v == null || v is num || v is String,
+            isTrue,
+            reason: 'lake_products.${entry.key} must be a SQLite primitive, got ${v.runtimeType}',
+          );
+        }
+      }
     },
   );
 }

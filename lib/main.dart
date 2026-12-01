@@ -49,7 +49,9 @@ class _ShopInventoryAppState extends State<ShopInventoryApp>
       _currentIndex = 1;
     }
     _controller.addListener(_onControllerChanged);
-    _controller.initialize();
+    if (!_controller.isLoaded) {
+      _controller.initialize();
+    }
   }
 
   void _onControllerChanged() {

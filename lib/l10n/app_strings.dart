@@ -1554,6 +1554,11 @@ class AppStrings {
         'Ошибка синхронизации с таблицей: $error',
         'Кестемен синхрондау қатесі: $error',
       );
+  String get sheetSyncOfflineNotice => _pick(
+        'No internet connection. Sync will retry automatically when online.',
+        'Нет интернета. Синхронизация продолжится при появлении сети.',
+        'Интернет жоқ. Желі пайда болғанда синхрондау жалғасады.',
+      );
   String get duplicateCheckBtn => _pick(
         'Check Duplicates',
         'Проверить дубликаты',

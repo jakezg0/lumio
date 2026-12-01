@@ -13,6 +13,7 @@ import 'package:flutter_application_1/services/inventory_storage.dart';
 import 'package:flutter_application_1/services/thermal_printer_service.dart';
 import 'package:flutter_application_1/state/shop_controller.dart';
 import 'package:flutter_application_1/widgets/currency_reprice_sheet.dart';
+import 'package:flutter_application_1/widgets/shift_closing_sheet.dart';
 
 void main() {
   test('ThermalPrinterService prints formatted customerLabel instead of closure', () {
@@ -313,4 +314,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  test('ShopController.initialize never hangs on loader if storage throws', () async {
+    final ctrl = ShopController(storage: _FailingLoadStorage());
+    await ctrl.initialize();
+    expect(ctrl.isLoaded, isTrue);
+    expect(ctrl.products, isEmpty);
+  });
+
+  test('Offline network errors are detected and formatted cleanly without raw SocketException', () {
+    const rawSocketErr =
+        'SocketException: Connection failed (OS Error: Network is unreachable, errno = 101), address = script.google.com, port = 443';
+    expect(ShopController.isOfflineNetworkError(rawSocketErr), isTrue);
+    expect(ShopController.isOfflineNetworkError('Failed host lookup: script.google.com'), isTrue);
+    expect(ShopController.isOfflineNetworkError('HTTP 403: Forbidden'), isFalse);
+
+    const ruStrings = AppStrings(AppLanguage.ru);
+    final formatted = ShopController.formatSyncErrorMessage(rawSocketErr, ruStrings);
+    expect(formatted, ruStrings.sheetSyncOfflineNotice);
+    expect(formatted, isNot(contains('SocketException')));
+  });
+
+  testWidgets('ShiftClosingSheet cash withdrawal dialog closes without TextEditingController dispose crash', (tester) async {
+    final controller = ShopController(storage: InMemoryInventoryStorage());
+    await controller.initialize();
+    await controller.setLanguage(AppLanguage.ru);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShiftClosingSheet(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(controller.strings.cashWithdrawalBtn));
+    await tester.pumpAndSettle();
+
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    expect(fields, findsNWidgets(2));
+    await tester.enterText(fields.at(0), '12500');
+    await tester.enterText(fields.at(1), 'Инкассация');
+    await tester.tap(find.text(controller.strings.confirm));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(controller.todayCashWithdrawalsTotal, 12500);
+    expect(controller.cashDrawerMovements.length, 1);
+    expect(controller.cashDrawerMovements.first.note, 'Инкассация');
+  });
+}
+
+class _FailingLoadStorage extends InMemoryInventoryStorage {
+  @override
+  Future<ShopDataSnapshot> load() async {
+    throw StateError('Simulated SQLite corruption on reopen');
+  }
+
+  @override
+  Future<({ShopDataSnapshot snapshot, DateTime savedAt})?>
+      loadPreRestoreBackup() async {
+    throw StateError('Simulated pre-restore read failure');
+  }
 }

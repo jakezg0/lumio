@@ -436,6 +436,7 @@ class ShopController extends ChangeNotifier {
   String _lastDailyLocalBackupDate = '';
   bool _dailyLocalBackupInProgress = false;
   bool _isLoaded = false;
+  bool _disposed = false;
   bool _archiveAndTrashLoaded = false;
   bool _allSalesLoaded = false;
   int _idCounter = 0;
@@ -451,6 +452,7 @@ class ShopController extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    if (_disposed) return;
     _cachedDailyAdvices = null;
     _cachedSoldUnitsByProduct = null;
     _cachedDaysOfStockLeft = null;
@@ -712,26 +714,59 @@ class ShopController extends ChangeNotifier {
     _preRestoreBackupAt = backup?.savedAt;
   }
 
-  Future<void> initialize() async {
-    final snapshot = await _storage.load();
-    _applySnapshot(snapshot);
-    await _refreshPreRestoreStatus();
-    var needsPersist = false;
-    if (!_catalogSeeded) {
-      _catalogSeeded = true;
-      needsPersist = true;
+  Future<void>? _initFuture;
+
+  Future<void> initialize() {
+    if (_isLoaded) return Future<void>.value();
+    if (_initFuture != null) return _initFuture!;
+    _initFuture = _initializeInternal().whenComplete(() {
+      _initFuture = null;
+    });
+    return _initFuture!;
+  }
+
+  Future<void> _initializeInternal() async {
+    try {
+      final snapshot = await _storage.load().timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          debugPrint('Storage load timed out; starting with empty snapshot.');
+          return const ShopDataSnapshot(products: [], sales: [], expenses: []);
+        },
+      );
+      _applySnapshot(snapshot);
+      var needsPersist = false;
+      if (!_catalogSeeded) {
+        _catalogSeeded = true;
+        needsPersist = true;
+      }
+      if (_captureCurrentMonthSnapshotIfMissing()) {
+        needsPersist = true;
+      }
+      if (purgeExpiredTrash() > 0) {
+        needsPersist = true;
+      }
+      if (needsPersist) {
+        try {
+          await _persist();
+        } catch (e) {
+          debugPrint('Initial persist error: $e');
+        }
+      }
+      try {
+        await _refreshPreRestoreStatus().timeout(
+          const Duration(seconds: 3),
+          onTimeout: () {},
+        );
+      } catch (e) {
+        debugPrint('Pre-restore status check error: $e');
+      }
+    } catch (e, st) {
+      debugPrint('ShopController initialize error: $e\n$st');
+    } finally {
+      _isLoaded = true;
+      notifyListeners();
     }
-    if (_captureCurrentMonthSnapshotIfMissing()) {
-      needsPersist = true;
-    }
-    if (purgeExpiredTrash() > 0) {
-      needsPersist = true;
-    }
-    if (needsPersist) {
-      await _persist();
-    }
-    _isLoaded = true;
-    notifyListeners();
     _maybeSaveDailyLocalBackup();
     if (_autoBackupEnabled && _googleSheetsUrl.trim().isNotEmpty) {
       syncFromSheetInBackground(force: true);
@@ -1584,6 +1619,29 @@ class ShopController extends ChangeNotifier {
     }
   }
 
+  static bool isOfflineNetworkError(Object error) {
+    final msg = '$error'.toLowerCase();
+    return msg.contains('socketexception') ||
+        msg.contains('network is unreachable') ||
+        msg.contains('failed host lookup') ||
+        msg.contains('connection failed') ||
+        msg.contains('connection refused') ||
+        msg.contains('connection reset') ||
+        msg.contains('software caused connection abort') ||
+        msg.contains('no address associated with hostname') ||
+        msg.contains('handshakeexception') ||
+        msg.contains('timeoutexception') ||
+        msg.contains('timed out') ||
+        msg.contains('clientexception');
+  }
+
+  static String formatSyncErrorMessage(Object error, AppStrings strings) {
+    if (isOfflineNetworkError(error)) {
+      return strings.sheetSyncOfflineNotice;
+    }
+    return '$error';
+  }
+
   Future<void> _runAutoBackupSilently() async {
     if (!_autoBackupEnabled || _googleSheetsUrl.trim().isEmpty) return;
     if (_autoBackupInProgress) {
@@ -1609,7 +1667,7 @@ class ShopController extends ChangeNotifier {
       _syncNoticeVersion += 1;
     } catch (e, st) {
       debugPrint('Auto-backup error: $e\n$st');
-      _lastAutoBackupError = '$e';
+      _lastAutoBackupError = formatSyncErrorMessage(e, strings);
     } finally {
       _autoBackupInProgress = false;
       notifyListeners();
@@ -1671,6 +1729,7 @@ class ShopController extends ChangeNotifier {
     _sheetPullInProgress = true;
     _lastSheetPullAt = now;
     notifyListeners();
+    var failedDueToNetwork = false;
     try {
       // Only pull edits made in Google Sheets on app start/resume;
       // never overwrite the sheet automatically on launch.
@@ -1692,14 +1751,22 @@ class ShopController extends ChangeNotifier {
       }
     } catch (e, st) {
       debugPrint('Background sheet sync error: $e\n$st');
-      _lastAutoBackupError = '$e';
-      _lastSheetSyncNotice = strings.sheetSyncErrorNotice('$e');
-      _lastSheetSyncIsError = true;
-      _syncNoticeVersion += 1;
+      failedDueToNetwork = isOfflineNetworkError(e);
+      if (failedDueToNetwork) {
+        // Offline-first: keep a clean status for settings without spamming
+        // a raw SocketException error SnackBar on every app open/resume.
+        _lastAutoBackupError = strings.sheetSyncOfflineNotice;
+      } else {
+        _lastAutoBackupError = '$e';
+        _lastSheetSyncNotice = strings.sheetSyncErrorNotice('$e');
+        _lastSheetSyncIsError = true;
+        _syncNoticeVersion += 1;
+      }
     } finally {
       _sheetPullInProgress = false;
       notifyListeners();
-      if (_pendingSync &&
+      if (!failedDueToNetwork &&
+          _pendingSync &&
           _autoBackupEnabled &&
           _googleSheetsUrl.trim().isNotEmpty) {
         _runAutoBackupSilently();
@@ -2343,6 +2410,7 @@ class ShopController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _usageSaveTimer?.cancel();
     _autoBackupTimer?.cancel();
     _kaspiAutoPushTimer?.cancel();

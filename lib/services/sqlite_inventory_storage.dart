@@ -33,6 +33,7 @@ class SqliteInventoryStorage implements InventoryStorage {
   final int schemaVersion;
 
   Database? _db;
+  Future<Database?>? _openingDbFuture;
   bool _useFallback = false;
   Future<void> _saveQueue = Future<void>.value();
 
@@ -142,15 +143,25 @@ class SqliteInventoryStorage implements InventoryStorage {
     await backupDatabaseFileAtomically(dbPath);
   }
 
-  Future<Database?> _getDatabase() async {
-    if (_useFallback) return null;
-    if (_db != null && _db!.isOpen) return _db;
+  Future<Database?> _getDatabase() {
+    if (_useFallback) return Future<Database?>.value(null);
+    if (_db != null && _db!.isOpen) return Future<Database?>.value(_db);
+    if (_openingDbFuture != null) return _openingDbFuture!;
+    _openingDbFuture = _openDatabaseInternal().whenComplete(() {
+      _openingDbFuture = null;
+    });
+    return _openingDbFuture!;
+  }
+
+  Future<Database?> _openDatabaseInternal() async {
     if (!Platform.isAndroid && !Platform.isIOS && !Platform.isMacOS) {
       _useFallback = true;
       return null;
     }
     try {
-      final dbDir = await getDatabasesPath();
+      final dbDir = await getDatabasesPath().timeout(
+        const Duration(seconds: 8),
+      );
       final dbPath = '$dbDir/$_dbName';
       Future<Database> openAndVerify() async {
         final opened = await openDatabase(
@@ -168,8 +179,10 @@ class SqliteInventoryStorage implements InventoryStorage {
           onCreate: (db, version) async {
             await _createTables(db);
           },
-        );
-        final checkRows = await opened.rawQuery('PRAGMA quick_check');
+        ).timeout(const Duration(seconds: 10));
+        final checkRows = await opened
+            .rawQuery('PRAGMA quick_check')
+            .timeout(const Duration(seconds: 8));
         if (!isQuickCheckOk(checkRows)) {
           await opened.close();
           throw const FormatException('SQLite PRAGMA quick_check failed');
@@ -179,14 +192,16 @@ class SqliteInventoryStorage implements InventoryStorage {
 
       try {
         _db = await openAndVerify();
-      } catch (_) {
+      } catch (e) {
+        debugPrint('SQLite open/verify failed, trying local backup: $e');
         final restoredFrom = await restoreDatabaseFromLocalBackup(dbPath);
         if (restoredFrom == null) rethrow;
         _db = await openAndVerify();
       }
-      await _refreshLastGoodBackupIfPossible(_db!, dbPath);
+      _refreshLastGoodBackupIfPossible(_db!, dbPath);
       return _db;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('SQLite unavailable, falling back to JSON storage: $e');
       _useFallback = true;
       return null;
     }
@@ -396,7 +411,16 @@ class SqliteInventoryStorage implements InventoryStorage {
     if (db == null) {
       return _legacyStorage.load();
     }
+    try {
+      return await _loadFromDatabase(db);
+    } catch (e) {
+      debugPrint('SQLite load failed, falling back to legacy JSON storage: $e');
+      _useFallback = true;
+      return _legacyStorage.load();
+    }
+  }
 
+  Future<ShopDataSnapshot> _loadFromDatabase(Database db) async {
     final metaRows = await db.query('meta');
     final meta = <String, String>{
       for (final row in metaRows) '${row['key']}': '${row['value']}',
@@ -474,8 +498,15 @@ class SqliteInventoryStorage implements InventoryStorage {
     for (final row in productRows) {
       final id = '${row['id']}';
       final payload = '${row['payload']}';
-      _savedProducts[id] = payload;
-      products.add(Product.fromJson(jsonDecode(payload) as Map<String, dynamic>));
+      try {
+        final product = Product.fromJson(
+          jsonDecode(payload) as Map<String, dynamic>,
+        );
+        _savedProducts[id] = payload;
+        products.add(product);
+      } catch (e) {
+        debugPrint('Skipping corrupted product row $id: $e');
+      }
     }
 
     _savedSales.clear();
@@ -483,12 +514,16 @@ class SqliteInventoryStorage implements InventoryStorage {
     for (final row in saleRows) {
       final id = '${row['id']}';
       final payload = '${row['payload']}';
-      final sale = Sale.fromJson(jsonDecode(payload) as Map<String, dynamic>);
-      if (sale.isPaid && sale.createdAt.isBefore(salesCutoffDt)) {
-        continue;
+      try {
+        final sale = Sale.fromJson(jsonDecode(payload) as Map<String, dynamic>);
+        if (sale.isPaid && sale.createdAt.isBefore(salesCutoffDt)) {
+          continue;
+        }
+        _savedSales[id] = payload;
+        sales.add(sale);
+      } catch (e) {
+        debugPrint('Skipping corrupted sale row $id: $e');
       }
-      _savedSales[id] = payload;
-      sales.add(sale);
     }
 
     _savedExpenses.clear();
@@ -496,8 +531,15 @@ class SqliteInventoryStorage implements InventoryStorage {
     for (final row in expenseRows) {
       final id = '${row['id']}';
       final payload = '${row['payload']}';
-      _savedExpenses[id] = payload;
-      expenses.add(Expense.fromJson(jsonDecode(payload) as Map<String, dynamic>));
+      try {
+        final expense = Expense.fromJson(
+          jsonDecode(payload) as Map<String, dynamic>,
+        );
+        _savedExpenses[id] = payload;
+        expenses.add(expense);
+      } catch (e) {
+        debugPrint('Skipping corrupted expense row $id: $e');
+      }
     }
 
     _savedCustomers.clear();
@@ -505,9 +547,15 @@ class SqliteInventoryStorage implements InventoryStorage {
     for (final row in customerRows) {
       final id = '${row['id']}';
       final payload = '${row['payload']}';
-      _savedCustomers[id] = payload;
-      customers
-          .add(Customer.fromJson(jsonDecode(payload) as Map<String, dynamic>));
+      try {
+        final customer = Customer.fromJson(
+          jsonDecode(payload) as Map<String, dynamic>,
+        );
+        _savedCustomers[id] = payload;
+        customers.add(customer);
+      } catch (e) {
+        debugPrint('Skipping corrupted customer row $id: $e');
+      }
     }
 
     _savedStockIns.clear();
@@ -515,10 +563,15 @@ class SqliteInventoryStorage implements InventoryStorage {
     for (final row in stockInRows) {
       final id = '${row['id']}';
       final payload = '${row['payload']}';
-      _savedStockIns[id] = payload;
-      stockIns.add(
-        StockInRecord.fromJson(jsonDecode(payload) as Map<String, dynamic>),
-      );
+      try {
+        final rec = StockInRecord.fromJson(
+          jsonDecode(payload) as Map<String, dynamic>,
+        );
+        _savedStockIns[id] = payload;
+        stockIns.add(rec);
+      } catch (e) {
+        debugPrint('Skipping corrupted stock_in row $id: $e');
+      }
     }
 
     _savedChanges.clear();
@@ -527,12 +580,16 @@ class SqliteInventoryStorage implements InventoryStorage {
     for (final row in changeRows) {
       final id = '${row['id']}';
       final payload = '${row['payload']}';
-      final entry = ProductChangeEntry.fromJson(
-        jsonDecode(payload) as Map<String, dynamic>,
-      );
-      _savedChanges[id] = payload;
-      _savedChangeDates[id] = entry.createdAt;
-      productChanges.add(entry);
+      try {
+        final entry = ProductChangeEntry.fromJson(
+          jsonDecode(payload) as Map<String, dynamic>,
+        );
+        _savedChanges[id] = payload;
+        _savedChangeDates[id] = entry.createdAt;
+        productChanges.add(entry);
+      } catch (e) {
+        debugPrint('Skipping corrupted change row $id: $e');
+      }
     }
 
     _savedMeta

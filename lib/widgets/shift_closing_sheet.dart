@@ -34,65 +34,24 @@ class _ShiftClosingSheetState extends State<ShiftClosingSheet> {
   }
 
   Future<void> _promptCashMovement({required bool isDeposit}) async {
-    final strings = widget.controller.strings;
-    final currency = widget.controller.currency;
-    final amountCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<({double amount, String note})>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text(
-          isDeposit ? strings.cashDepositTitle : strings.cashWithdrawalTitle,
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: amountCtrl,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: strings.expenseAmountLabel,
-                  suffixText: currency.symbol,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: noteCtrl,
-                decoration: InputDecoration(
-                  labelText: strings.cashMovementNoteHint,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: Text(strings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: Text(strings.confirm),
-          ),
-        ],
+      builder: (_) => _CashMovementDialog(
+        isDeposit: isDeposit,
+        strings: widget.controller.strings,
+        currency: widget.controller.currency,
+        parseNumber: _parseNumber,
       ),
     );
-    final amount = _parseNumber(amountCtrl.text) ?? 0.0;
-    final note = noteCtrl.text.trim();
-    amountCtrl.dispose();
-    noteCtrl.dispose();
-    if (confirmed == true && amount > 0) {
+    if (!mounted || result == null || result.amount <= 0) return;
+    try {
       await widget.controller.addCashDrawerMovement(
         isDeposit: isDeposit,
-        amount: amount,
-        note: note,
+        amount: result.amount,
+        note: result.note,
       );
+    } catch (e) {
+      debugPrint('Cash movement save error: $e');
     }
   }
 
@@ -891,6 +850,94 @@ class _CashDiffBanner extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CashMovementDialog extends StatefulWidget {
+  const _CashMovementDialog({
+    required this.isDeposit,
+    required this.strings,
+    required this.currency,
+    required this.parseNumber,
+  });
+
+  final bool isDeposit;
+  final AppStrings strings;
+  final AppCurrency currency;
+  final double? Function(String raw) parseNumber;
+
+  @override
+  State<_CashMovementDialog> createState() => _CashMovementDialogState();
+}
+
+class _CashMovementDialogState extends State<_CashMovementDialog> {
+  final _amountCtrl = TextEditingController();
+  final _noteCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final amount = widget.parseNumber(_amountCtrl.text) ?? 0.0;
+    final note = _noteCtrl.text.trim();
+    Navigator.of(context).pop((amount: amount, note: note));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = widget.strings;
+    return AlertDialog(
+      title: Text(
+        widget.isDeposit
+            ? strings.cashDepositTitle
+            : strings.cashWithdrawalTitle,
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _amountCtrl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: strings.expenseAmountLabel,
+                suffixText: widget.currency.symbol,
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _noteCtrl,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: strings.cashMovementNoteHint,
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(strings.cancel),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(strings.confirm),
+        ),
+      ],
     );
   }
 }

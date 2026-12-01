@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ensure Flutter is in PATH even when invoked from GUI git clients.
+if ! command -v flutter >/dev/null 2>&1; then
+  for candidate in \
+    "$HOME/Applications/flutter/bin" \
+    "$HOME/development/flutter/bin" \
+    "$HOME/flutter/bin" \
+    "/opt/homebrew/bin" \
+    "/usr/local/bin"; do
+    if [ -x "$candidate/flutter" ]; then
+      export PATH="$candidate:$PATH"
+      break
+    fi
+  done
+fi
+
+if ! command -v flutter >/dev/null 2>&1; then
+  echo "[pre-push] flutter не найден в PATH. Пропустил локальную проверку (CI проверит на GitHub)."
+  exit 0
+fi
+
+echo "[pre-push] Запуск flutter analyze..."
+flutter analyze
+
+echo "[pre-push] Запуск flutter test..."
+flutter test
+
+echo "[pre-push] Все проверки пройдены. Выполняю push."

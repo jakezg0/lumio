@@ -166,6 +166,14 @@ void main() {
     );
     expect(sellers.rows.first['seller_name'], 'Алия');
     expect(sellers.rows.first['orders_count'], 2);
+
+    // Silver Products: kaspi_price must be a numeric value (never a Closure)
+    final lakeProds = await controller.runLakehouseSql(
+      "SELECT sku, kaspi_price FROM lake_products WHERE sku = 'SKU-100'",
+    );
+    expect(lakeProds.rows.length, 1);
+    expect(lakeProds.rows.first['kaspi_price'], isA<num>());
+    expect((lakeProds.rows.first['kaspi_price'] as num).toDouble(), closeTo(2500, 0.01));
   });
 
   test('Schema-on-Read ingests raw CSV and NDJSON into queryable SQL tables without manual mapping', () async {

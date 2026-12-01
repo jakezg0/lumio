@@ -1,0 +1,219 @@
+{
+  "languageCode": "ru",
+  "currencyCode": "kzt",
+  "shopName": "Тастак Идеал (Архив v1)",
+  "shopAddress": "Тастак, ряд 4, место 12",
+  "shopPhone": "+77011234567",
+  "receiptFooter": "Спасибо за покупку!",
+  "ownerPin": "2580",
+  "cashierMode": false,
+  "catalogSeeded": true,
+  "products": [
+    {
+      "id": "prd_gold_1",
+      "name": "Плинтус 70мм Белый",
+      "category": "Плинтусы",
+      "sku": "4601112223334",
+      "costPrice": 300,
+      "sellPrice": 500,
+      "wholesalePrice": 420,
+      "stock": 25,
+      "lowStockThreshold": 5,
+      "updatedAt": "2025-03-10T10:00:00.000"
+    },
+    {
+      "id": "prd_gold_2",
+      "name": "Угол наружный 70мм",
+      "category": "Плинтусы",
+      "sku": "4601112223341",
+      "costPrice": 80,
+      "sellPrice": 150,
+      "stock": -2,
+      "lowStockThreshold": 10,
+      "updatedAt": "2025-03-11T11:30:00.000"
+    },
+    {
+      "id": "prd_gold_arch",
+      "name": "Старый плинтус 50мм",
+      "category": "Архив",
+      "sku": "4601112223358",
+      "costPrice": 150,
+      "sellPrice": 250,
+      "stock": 0,
+      "lowStockThreshold": 5,
+      "archivedAt": "2025-02-01T09:00:00.000",
+      "updatedAt": "2025-02-01T09:00:00.000"
+    }
+  ],
+  "sales": [
+    {
+      "id": "sal_gold_cash",
+      "items": [
+        {
+          "productId": "prd_gold_1",
+          "productName": "Плинтус 70мм Белый",
+          "quantity": 4,
+          "unitCost": 300,
+          "unitPrice": 500
+        }
+      ],
+      "paymentMethod": "cash",
+      "createdAt": "2025-03-12T10:15:00.000"
+    },
+    {
+      "id": "sal_gold_debt",
+      "items": [
+        {
+          "productId": "prd_gold_1",
+          "productName": "Плинтус 70мм Белый",
+          "quantity": 10,
+          "unitCost": 300,
+          "unitPrice": 420
+        }
+      ],
+      "paymentMethod": "postPay",
+      "customerName": "Марат Строй",
+      "customerPhone": "+77015551122",
+      "discount": 200,
+      "paidAmount": 1500,
+      "dueDate": "2025-03-25T00:00:00.000",
+      "paymentHistory": [
+        {
+          "amount": 1500,
+          "paidAt": "2025-03-12T14:00:00.000"
+        }
+      ],
+      "createdAt": "2025-03-12T14:00:00.000"
+    },
+    {
+      "id": "sal_gold_split",
+      "items": [
+        {
+          "productId": "prd_gold_2",
+          "productName": "Угол наружный 70мм",
+          "quantity": 2,
+          "unitCost": 80,
+          "unitPrice": 150
+        }
+      ],
+      "paymentMethod": "cash",
+      "secondaryPaymentMethod": "kaspiQr",
+      "secondaryAmount": 100,
+      "customerName": "Айдос",
+      "createdAt": "2025-03-13T16:40:00.000"
+    },
+    {
+      "id": "sal_gold_return",
+      "items": [
+        {
+          "productId": "prd_gold_1",
+          "productName": "Плинтус 70мм Белый",
+          "quantity": 1,
+          "unitCost": 300,
+          "unitPrice": 500
+        }
+      ],
+      "paymentMethod": "cash",
+      "customerName": "Айдос",
+      "paidAmount": 500,
+      "returnedMoneyTotal": 500,
+      "refundNote": "− Плинтус 70мм Белый × 1 (брак)",
+      "returnReason": "Скол угла",
+      "cashAdjustments": [
+        {
+          "method": "cash",
+          "amount": -500,
+          "createdAt": "2025-03-14T11:00:00.000"
+        }
+      ],
+      "defectItems": [
+        {
+          "productId": "prd_gold_1",
+          "productName": "Плинтус 70мм Белый",
+          "quantity": 1,
+          "unitCost": 300,
+          "reason": "Скол угла",
+          "createdAt": "2025-03-14T11:00:00.000"
+        }
+      ],
+      "createdAt": "2025-03-14T10:30:00.000"
+    }
+  ],
+  "expenses": [
+    {
+      "id": "exp_gold_rent",
+      "title": "Аренда бутика",
+      "category": "rent",
+      "amount": 80000,
+      "createdAt": "2025-03-01T09:00:00.000"
+    },
+    {
+      "id": "exp_gold_deliv",
+      "title": "Доставка со склада",
+      "category": "delivery",
+      "amount": 5000,
+      "createdAt": "2025-03-10T12:00:00.000"
+    }
+  ],
+  "customers": [
+    {
+      "id": "cus_gold_1",
+      "name": "Марат Строй",
+      "phone": "+77015551122",
+      "segment": "wholesale",
+      "createdAt": "2025-03-12T14:00:00.000"
+    },
+    {
+      "id": "cus_gold_2",
+      "name": "Айдос",
+      "phone": "+77071112233",
+      "createdAt": "2025-03-13T16:40:00.000"
+    }
+  ],
+  "stockIns": [
+    {
+      "id": "in_gold_1",
+      "supplierName": "ТОО Идеал Опт",
+      "items": [
+        {
+          "productId": "prd_gold_1",
+          "productName": "Плинтус 70мм Белый",
+          "quantity": 30,
+          "unitCost": 300
+        }
+      ],
+      "createdAt": "2025-03-05T08:30:00.000"
+    },
+    {
+      "id": "in_gold_2",
+      "supplierName": "База Тастак",
+      "isCredit": true,
+      "paidAmount": 400,
+      "items": [
+        {
+          "productId": "prd_gold_2",
+          "productName": "Угол наружный 70мм",
+          "quantity": 10,
+          "unitCost": 80
+        }
+      ],
+      "createdAt": "2025-03-06T09:00:00.000"
+    }
+  ],
+  "cashDrawerMovements": [
+    {
+      "id": "cd_gold_dep",
+      "isDeposit": true,
+      "amount": 15000,
+      "note": "Размен утром",
+      "createdAt": "2025-03-12T08:50:00.000"
+    },
+    {
+      "id": "cd_gold_wd",
+      "isDeposit": false,
+      "amount": 5000,
+      "note": "Инкассация",
+      "createdAt": "2025-03-12T18:30:00.000"
+    }
+  ]
+}
