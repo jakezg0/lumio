@@ -386,6 +386,7 @@ class JsonFileInventoryStorage implements InventoryStorage {
   final String? _customFilePath;
   File? _cachedFile;
   List<ProductChangeEntry> _archivedProductChanges = const [];
+  int _saveGeneration = 0;
 
   String _androidPackageName() {
     try {
@@ -486,6 +487,7 @@ class JsonFileInventoryStorage implements InventoryStorage {
 
   @override
   Future<void> save(ShopDataSnapshot snapshot) async {
+    final gen = ++_saveGeneration;
     try {
       final merged = _mergeOlderProductChanges(snapshot, _archivedProductChanges);
       final cutoff = DateTime.now().subtract(const Duration(days: 90));
@@ -494,7 +496,13 @@ class JsonFileInventoryStorage implements InventoryStorage {
           .toList();
       final file = _resolveFile();
       final payload = await compute(_encodeSnapshotToJson, merged);
-      await writeTextFileAtomically(file, payload, validateJson: true);
+      if (gen != _saveGeneration) return;
+      await writeTextFileAtomically(
+        file,
+        payload,
+        validateJson: true,
+        shouldCommit: () => gen == _saveGeneration,
+      );
     } catch (_) {
       // Preserve the previous valid file on write/verification failure.
     }
@@ -590,6 +598,7 @@ Future<void> writeTextFileAtomically(
   File targetFile,
   String content, {
   bool validateJson = false,
+  bool Function()? shouldCommit,
 }) async {
   final parent = targetFile.parent;
   if (!await parent.exists()) {
@@ -613,6 +622,12 @@ Future<void> writeTextFileAtomically(
           'Atomic JSON verification failed: root is not an object or array',
         );
       }
+    }
+    if (shouldCommit != null && !shouldCommit()) {
+      if (await tmpFile.exists()) {
+        await tmpFile.delete();
+      }
+      return;
     }
     await tmpFile.rename(targetFile.path);
   } catch (_) {
