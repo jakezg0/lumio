@@ -164,10 +164,9 @@ void main() {
       expect(controller1.products.first.stock, 8);
       expect(find.text(strings.shareWhatsAppBtn), findsOneWidget);
 
-      // Close ReceiptSheet
-      final closeBtn = find.byIcon(Icons.close);
-      if (closeBtn.evaluate().isNotEmpty) {
-        await tester.tap(closeBtn.first);
+      // Close ReceiptSheet cleanly (pop modal route if still open)
+      if (find.text(strings.shareWhatsAppBtn).evaluate().isNotEmpty) {
+        Navigator.of(tester.element(find.text(strings.shareWhatsAppBtn))).pop();
         await tester.pumpAndSettle();
       }
 
@@ -175,6 +174,20 @@ void main() {
       await tester.tap(find.text(strings.navSales));
       await tester.pumpAndSettle();
       expect(find.textContaining('Клей Монтажный Супер'), findsWidgets);
+
+      // Wait for queued background compute() + atomic JSON writes to finish
+      await tester.runAsync(() async {
+        for (var i = 0; i < 40; i++) {
+          if (await dbFile.exists()) {
+            final raw = await dbFile.readAsString();
+            if (raw.contains('Тастак СтройМаркет') &&
+                raw.contains('Клей Монтажный Супер')) {
+              break;
+            }
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      });
 
       // 6. Simulate full app restart with a fresh ShopController reading the same file
       await tester.pumpWidget(const SizedBox.shrink());
