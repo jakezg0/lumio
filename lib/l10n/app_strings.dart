@@ -2960,6 +2960,11 @@ class AppStrings {
         'Добавить',
         'Қосу',
       );
+  String get ownerOnlyManageSellersHint => _pick(
+        'Only Owner Mode can add or remove sellers',
+        'Добавлять и удалять продавцов можно только в режиме владельца',
+        'Сатушыларды тек иесі режимінде қосуға және өшіруге болады',
+      );
   String sellerLabel(String name) => _pick(
         'Seller: $name',
         'Продавец: $name',

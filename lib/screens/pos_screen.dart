@@ -578,10 +578,16 @@ class _PosScreenState extends State<PosScreen> {
           final strings = widget.controller.strings;
           final sellers = widget.controller.sellers;
           final active = widget.controller.activeSeller;
+          final canManageSellers = widget.controller.canManageSellers;
           Future<void> submitNew() async {
+            if (!canManageSellers) return;
             final text = nameCtrl.text.trim();
             if (text.isEmpty) return;
-            await widget.controller.addSeller(text);
+            final added = await widget.controller.addSeller(
+              text,
+              requireOwnerMode: true,
+            );
+            if (!added) return;
             nameCtrl.clear();
             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
           }
@@ -620,27 +626,59 @@ class _PosScreenState extends State<PosScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: nameCtrl,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => submitNew(),
-                          decoration: InputDecoration(
-                            hintText: strings.addSellerHint,
-                            isDense: true,
-                            border: const OutlineInputBorder(),
+                  if (canManageSellers)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: nameCtrl,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => submitNew(),
+                            decoration: InputDecoration(
+                              hintText: strings.addSellerHint,
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: submitNew,
+                          child: Text(strings.addSellerBtn),
+                        ),
+                      ],
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: submitNew,
-                        child: Text(strings.addSellerBtn),
+                      decoration: BoxDecoration(
+                        color: AirbnbColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AirbnbColors.borderLight),
                       ),
-                    ],
-                  ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.lock_outline,
+                            size: 16,
+                            color: AirbnbColors.foggy,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              strings.ownerOnlyManageSellersHint,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: AirbnbColors.foggy),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   ListTile(
                     dense: true,
@@ -664,10 +702,15 @@ class _PosScreenState extends State<PosScreen> {
                             : Icons.radio_button_unchecked,
                       ),
                       title: Text(name),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        onPressed: () => widget.controller.removeSeller(name),
-                      ),
+                      trailing: canManageSellers
+                          ? IconButton(
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              onPressed: () => widget.controller.removeSeller(
+                                name,
+                                requireOwnerMode: true,
+                              ),
+                            )
+                          : null,
                       onTap: () async {
                         await widget.controller.setActiveSeller(name);
                         if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();

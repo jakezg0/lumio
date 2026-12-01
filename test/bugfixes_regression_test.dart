@@ -6,6 +6,7 @@ import 'package:flutter_application_1/models/cash_drawer_movement.dart';
 import 'package:flutter_application_1/models/product.dart';
 import 'package:flutter_application_1/models/sale.dart';
 import 'package:flutter_application_1/models/stock_in.dart';
+import 'package:flutter_application_1/screens/pos_screen.dart';
 import 'package:flutter_application_1/services/catalog_health_service.dart';
 import 'package:flutter_application_1/services/export_service.dart';
 import 'package:flutter_application_1/services/google_sheets_service.dart';
@@ -366,6 +367,65 @@ void main() {
     expect(controller.todayCashWithdrawalsTotal, 12500);
     expect(controller.cashDrawerMovements.length, 1);
     expect(controller.cashDrawerMovements.first.note, 'Инкассация');
+  });
+
+  test('Only Owner Mode can add or remove sellers when requireOwnerMode is true', () async {
+    final controller = ShopController(storage: InMemoryInventoryStorage());
+    await controller.initialize();
+    expect(controller.cashierMode, isTrue);
+    expect(controller.canManageSellers, isFalse);
+
+    final blockedAdd = await controller.addSeller('Jason', requireOwnerMode: true);
+    expect(blockedAdd, isFalse);
+    expect(controller.sellers, isEmpty);
+
+    await controller.exitCashierMode('');
+    expect(controller.canManageSellers, isTrue);
+    final allowedAdd = await controller.addSeller('Jason', requireOwnerMode: true);
+    expect(allowedAdd, isTrue);
+    expect(controller.sellers, ['Jason']);
+
+    await controller.enterCashierMode();
+    final blockedRemove = await controller.removeSeller('Jason', requireOwnerMode: true);
+    expect(blockedRemove, isFalse);
+    expect(controller.sellers, ['Jason']);
+
+    await controller.exitCashierMode('');
+    final allowedRemove = await controller.removeSeller('Jason', requireOwnerMode: true);
+    expect(allowedRemove, isTrue);
+    expect(controller.sellers, isEmpty);
+  });
+
+  testWidgets('PosScreen seller picker hides add/delete in cashier mode and shows in owner mode', (tester) async {
+    final controller = ShopController(storage: InMemoryInventoryStorage());
+    await controller.initialize();
+    await controller.setLanguage(AppLanguage.ru);
+    await controller.addSeller('Jason');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PosScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Jason'));
+    await tester.pumpAndSettle();
+    expect(find.text(controller.strings.ownerOnlyManageSellersHint), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
+    expect(find.widgetWithText(FilledButton, controller.strings.addSellerBtn), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    await controller.exitCashierMode('');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Jason'));
+    await tester.pumpAndSettle();
+    expect(find.text(controller.strings.ownerOnlyManageSellersHint), findsNothing);
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, controller.strings.addSellerBtn), findsOneWidget);
   });
 }
 

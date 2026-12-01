@@ -539,6 +539,7 @@ class ShopController extends ChangeNotifier {
   bool get canSellNegativeStock => _allowNegativeStock && !_cashierMode;
   bool get allowCashierDiscounts => _allowCashierDiscounts;
   bool get canGiveDiscounts => !_cashierMode || _allowCashierDiscounts;
+  bool get canManageSellers => !_cashierMode;
   bool get autoBackupEnabled => _autoBackupEnabled;
   String get lastAutoBackupAt => _lastAutoBackupAt;
   String get lastExternalBackupAt => _lastExternalBackupAt;
@@ -1020,9 +1021,13 @@ class ShopController extends ChangeNotifier {
     await _storage.save(createBackupSnapshot());
   }
 
-  Future<void> addSeller(String name) async {
+  Future<bool> addSeller(
+    String name, {
+    bool requireOwnerMode = false,
+  }) async {
+    if (requireOwnerMode && _cashierMode) return false;
     final clean = InputNormalizer.normalizeDisplayName(name);
-    if (clean.isEmpty) return;
+    if (clean.isEmpty) return false;
     final exists = _sellers.any((s) => s.toLowerCase() == clean.toLowerCase());
     if (!exists) {
       _sellers.add(clean);
@@ -1030,9 +1035,14 @@ class ShopController extends ChangeNotifier {
     _activeSeller = clean;
     notifyListeners();
     await _storage.save(createBackupSnapshot());
+    return true;
   }
 
-  Future<void> removeSeller(String name) async {
+  Future<bool> removeSeller(
+    String name, {
+    bool requireOwnerMode = false,
+  }) async {
+    if (requireOwnerMode && _cashierMode) return false;
     final clean = name.trim().toLowerCase();
     final before = _sellers.length;
     _sellers.removeWhere((s) => s.toLowerCase() == clean);
@@ -1042,7 +1052,9 @@ class ShopController extends ChangeNotifier {
     if (_sellers.length != before || _activeSeller.isEmpty) {
       notifyListeners();
       await _storage.save(createBackupSnapshot());
+      return true;
     }
+    return false;
   }
 
   Future<void> setInventoryViewPreferences({
