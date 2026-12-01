@@ -80,7 +80,7 @@ class StockInSheet extends StatefulWidget {
 }
 
 class _StockInSheetState extends State<StockInSheet> {
-  static const _rateCurrencies = ['USD', 'CNY', 'RUB', 'EUR', 'KZT'];
+  static const _rateCurrencies = ['KZT', 'USD', 'CNY', 'RUB', 'EUR'];
 
   final _supplierController = TextEditingController();
   final _supplierPhoneController = TextEditingController();
@@ -98,7 +98,7 @@ class _StockInSheetState extends State<StockInSheet> {
   final Map<String, TextEditingController> _discQtyControllers = {};
   final Map<String, TextEditingController> _discNoteControllers = {};
   String _searchQuery = '';
-  String _rateCurrency = 'USD';
+  String _rateCurrency = 'KZT';
   bool _recordAsExpense = true;
   bool _isCredit = false;
   String? _lastScannedId;
@@ -275,7 +275,7 @@ class _StockInSheetState extends State<StockInSheet> {
     _searchController.clear();
     setState(() {
       _searchQuery = '';
-      _rateCurrency = 'USD';
+      _rateCurrency = 'KZT';
       _recordAsExpense = true;
       _isCredit = false;
       _quantities.clear();
@@ -907,7 +907,12 @@ class _StockInSheetState extends State<StockInSheet> {
                                             ],
                                             onChanged: (v) {
                                               if (v == null) return;
-                                              setState(() => _rateCurrency = v);
+                                              setState(() {
+                                                _rateCurrency = v;
+                                                if (v == 'KZT') {
+                                                  _rateController.clear();
+                                                }
+                                              });
                                               _persistDraft();
                                             },
                                           ),

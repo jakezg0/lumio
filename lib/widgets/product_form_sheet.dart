@@ -74,7 +74,9 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
     _extraBarcodes = List<String>.from(item?.extraBarcodes ?? const []);
     _imagePath = item?.imagePath ?? '';
     _expiryDate = item?.expiryDate;
-    _purchaseCurrency = item?.purchaseCurrency ?? '';
+    final rawCurrency = (item?.purchaseCurrency ?? '').trim().toUpperCase();
+    _purchaseCurrency =
+        (rawCurrency.isEmpty || rawCurrency == 'KZT') ? '' : rawCurrency;
     _foreignCostController = TextEditingController(
       text: (item != null && item.purchaseForeignCost > 0)
           ? (item.purchaseForeignCost == item.purchaseForeignCost.roundToDouble()
@@ -875,7 +877,7 @@ class _ProductFormSheetState extends State<ProductFormSheet> {
                       isDense: true,
                     ),
                     items: const [
-                      DropdownMenuItem(value: '', child: Text('—')),
+                      DropdownMenuItem(value: '', child: Text('KZT (₸)')),
                       DropdownMenuItem(value: 'USD', child: Text('USD')),
                       DropdownMenuItem(value: 'CNY', child: Text('CNY')),
                       DropdownMenuItem(value: 'RUB', child: Text('RUB')),
