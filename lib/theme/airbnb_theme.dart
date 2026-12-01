@@ -165,34 +165,25 @@ ThemeData buildAirbnbTheme() {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: AirbnbColors.surface,
-      selectedColor: AirbnbColors.hof,
-      secondarySelectedColor: AirbnbColors.hof,
+      selectedColor: AirbnbColors.rauschSoft,
+      secondarySelectedColor: AirbnbColors.rauschSoft,
       disabledColor: AirbnbColors.surfaceSubtle,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       side: const BorderSide(color: AirbnbColors.border),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
       ),
-      labelStyle: WidgetStateTextStyle.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          );
-        }
-        return const TextStyle(
-          color: AirbnbColors.hof,
-          fontWeight: FontWeight.w500,
-          fontSize: 13,
-        );
-      }),
+      labelStyle: const TextStyle(
+        color: AirbnbColors.hof,
+        fontWeight: FontWeight.w500,
+        fontSize: 13,
+      ),
       secondaryLabelStyle: const TextStyle(
-        color: Colors.white,
+        color: AirbnbColors.rauschDark,
         fontWeight: FontWeight.w600,
         fontSize: 13,
       ),
-      checkmarkColor: Colors.white,
+      checkmarkColor: AirbnbColors.rausch,
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
