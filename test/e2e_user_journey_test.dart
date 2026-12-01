@@ -175,13 +175,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining(strings.itemsShort(1)), findsOneWidget);
 
-      // Wait for queued background compute() + atomic JSON writes to finish
+      // Wait for background compute() + atomic JSON write of the completed sale to finish
+      final expectedSaleId = controller1.sales.first.id;
       await tester.runAsync(() async {
         for (var i = 0; i < 40; i++) {
           if (await dbFile.exists()) {
             final raw = await dbFile.readAsString();
             if (raw.contains('Тастак СтройМаркет') &&
-                raw.contains('Клей Монтажный Супер')) {
+                raw.contains('Клей Монтажный Супер') &&
+                raw.contains(expectedSaleId)) {
               break;
             }
           }
